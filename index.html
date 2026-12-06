@@ -191,6 +191,8 @@ h1.pg{font:800 28px/1.2 var(--f);margin:2px 0 4px}
 .opt:disabled{cursor:default}
 .ans{margin-top:4px;border-radius:16px;padding:14px 16px;background:var(--panel);border:2px solid var(--sage);font-weight:600;line-height:1.55;white-space:pre-wrap}
 .ans .lbl{font:800 12px var(--f);letter-spacing:.06em;text-transform:uppercase;color:var(--sage);margin-bottom:6px}
+.tpbox{border:1px solid var(--line);border-radius:14px;padding:10px 12px;max-height:300px;overflow:auto;display:grid;gap:10px;background:var(--panel)}
+.tpgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 12px;margin-top:4px}.tpgrid .chk{font-size:14px}
 .selfmark{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .selfmark .btn{flex:1;min-width:150px;justify-content:center}
 .btn.okb{background:var(--sage);border-color:var(--sage);color:#fff}.btn.nob{background:var(--red);border-color:var(--red);color:#fff}
@@ -445,12 +447,12 @@ function demoAPI(){
     async touch(uid){if(S.users[uid]){S.users[uid].lastSeen=Date.now();save();}},
     async acceptTerms(uid,v){const p=S.users[uid].accepted;S.users[uid].accepted={v,at:Date.now(),first:p&&p.first?p.first:(p?p.at:Date.now()),n:((p&&p.n)||(p?1:0))+1};save();},
     async listUsers(){return clone(Object.values(S.users));},
-    async createStudent(p){const email=p.email.trim().toLowerCase();if(Object.values(S.users).some(u=>u.email===email))throw {code:"auth/email-already-in-use"};const uid="u"+Date.now().toString(36);S.users[uid]={uid,name:p.name,email,role:"student",active:true,accessUntil:p.accessUntil||null,batch:p.batch||"",phone:p.phone||"",createdAt:Date.now(),lastSeen:null};save();return uid;},
+    async createStudent(p){const email=p.email.trim().toLowerCase();if(Object.values(S.users).some(u=>u.email===email))throw {code:"auth/email-already-in-use"};const uid="u"+Date.now().toString(36);S.users[uid]={uid,name:p.name,email,role:"student",active:true,accessUntil:p.accessUntil||null,topics:p.topics||null,batch:p.batch||"",phone:p.phone||"",createdAt:Date.now(),lastSeen:null};save();return uid;},
     async updateUser(uid,patch){Object.assign(S.users[uid],patch);save();},
     async getSections(){return clone(S.sections||DEFAULT_SECTIONS);},
     async saveSections(l){S.sections=clone(l);save();},
     async listBanks(){return clone(Object.values(S.banks));},
-    async getBank(id){return clone(S.banks[id])||null;},
+    async getBank(id){if(limited()&&!ME.topics.includes(id))return null;return clone(S.banks[id])||null;},
     async saveBank(b){S.banks[b.id]=clone(b);save();},
     async deleteBank(id){delete S.banks[id];save();},
     async getProgress(uid,bankId){return clone(S.progress[uid+"__"+bankId])||{uid,bankId,ans:{}};},
@@ -489,14 +491,16 @@ async function firebaseAPI(){
       const a2=A.getAuth(second);
       const cred=await A.createUserWithEmailAndPassword(a2,p.email.trim().toLowerCase(),p.password);
       const uid=cred.user.uid;await A.signOut(a2);
-      await F.setDoc(F.doc(db,"users",uid),userOut({name:p.name,email:p.email.trim().toLowerCase(),role:"student",active:true,accessUntil:p.accessUntil||null,batch:p.batch||"",phone:p.phone||"",createdAt:Date.now(),lastSeen:null}));
+      await F.setDoc(F.doc(db,"users",uid),userOut({name:p.name,email:p.email.trim().toLowerCase(),role:"student",active:true,accessUntil:p.accessUntil||null,topics:p.topics||null,batch:p.batch||"",phone:p.phone||"",createdAt:Date.now(),lastSeen:null}));
       return uid;},
     async updateUser(uid,patch){await F.updateDoc(F.doc(db,"users",uid),userOut(patch));},
     async getSections(){const s=await F.getDoc(F.doc(db,"settings","sections"));return s.exists()&&Array.isArray(s.data().list)?s.data().list:DEFAULT_SECTIONS;},
     async saveSections(l){await F.setDoc(F.doc(db,"settings","sections"),{list:l});},
     // Topics are large and rarely change: download them once per visit (refreshed every 15 min) to keep the app fast and inside the free plan.
-    async listBanks(){if(!this._bc||Date.now()-this._bt>9e5){const q=await F.getDocs(F.collection(db,"banks"));this._bc=q.docs.map(d=>({id:d.id,...d.data()}));this._bt=Date.now();}return this._bc.map(b=>({...b}));},
-    async getBank(id){const c=this._bc&&Date.now()-this._bt<=9e5&&this._bc.find(b=>b.id===id);if(c)return{...c};const s=await F.getDoc(F.doc(db,"banks",id));return s.exists()?{id,...s.data()}:null;},
+    async listBanks(){if(!this._bc||Date.now()-this._bt>9e5){
+      if(limited()){const got=await Promise.all(ME.topics.map(id=>F.getDoc(F.doc(db,"banks",id)).catch(()=>null)));this._bc=got.filter(d=>d&&d.exists()).map(d=>({id:d.id,...d.data()}));}
+      else{const q=await F.getDocs(F.collection(db,"banks"));this._bc=q.docs.map(d=>({id:d.id,...d.data()}));}this._bt=Date.now();}return this._bc.map(b=>({...b}));},
+    async getBank(id){if(limited()&&!ME.topics.includes(id))return null;const c=this._bc&&Date.now()-this._bt<=9e5&&this._bc.find(b=>b.id===id);if(c)return{...c};const s=await F.getDoc(F.doc(db,"banks",id));return s.exists()?{id,...s.data()}:null;},
     async saveBank(b){const {id,...rest}=b;this._bc=null;await F.setDoc(F.doc(db,"banks",id),{...rest,updatedAt:F.serverTimestamp()});},
     async deleteBank(id){this._bc=null;await F.deleteDoc(F.doc(db,"banks",id));},
     async getProgress(uid,bankId){const s=await F.getDoc(F.doc(db,"progress",uid+"__"+bankId));return s.exists()?s.data():{uid,bankId,ans:{}};},
@@ -583,7 +587,7 @@ function statsFor(bank,prog){
   qs.forEach(q=>{const k=String(q.c);ch[k]=ch[k]||{n:0,done:0,first:0,last:0};ch[k].n++;const a=ans[q.id];if(a){done++;ch[k].done++;if(a.first){first++;ch[k].first++;}if(a.last){last++;ch[k].last++;}}});
   return{total:qs.length,done,first,last,firstPct:pct(first,done),mastery:pct(last,qs.length),ch};
 }
-async function loadBanks(){BANKS=(await D.listBanks()).map(b=>{if(!b.section&&b.id===SAMPLE_BANK.id)b.section="performance";return b;}).filter(b=>b.published!==false||isAdmin()).sort((a,b)=>a.title.localeCompare(b.title));return BANKS;}
+async function loadBanks(){BANKS=(await D.listBanks()).map(b=>{if(!b.section&&b.id===SAMPLE_BANK.id)b.section="performance";return b;}).filter(b=>(b.published!==false||isAdmin())&&(!limited()||ME.topics.includes(b.id))).sort((a,b)=>a.title.localeCompare(b.title));return BANKS;}
 function ring(p,col){const r=24,c=2*Math.PI*r;return `<div class="ring"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--line2)" stroke-width="6"/><circle cx="28" cy="28" r="${r}" fill="none" stroke="${col||"var(--sage)"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p/100)}"/></svg><b>${p}%</b></div>`;}
 
 function navBar(crumbs){return `<div class="navbar"><button class="nb back" data-nav="back">← Back</button><button class="nb" data-nav="home">⌂ Home</button><button class="nb" data-nav="all">☰ Topics</button>${crumbs?`<div class="crumb">${crumbs}</div>`:""}</div>`;}
@@ -592,8 +596,10 @@ let SECTIONS=null;
 async function loadSections(){SECTIONS=await D.getSections();return SECTIONS;}
 function groupBanks(banks,secs){const g=secs.map(sc=>({sc,banks:banks.filter(b=>b.section===sc.id)}));
   const other=banks.filter(b=>!secs.some(sc=>sc.id===b.section));if(other.length)g.push({sc:{id:"_other",name:"Other topics",desc:"",planned:[]},banks:other});
+  if(limited())for(let k=g.length-1;k>=0;k--)if(!g[k].banks.length)g.splice(k,1);
   g.forEach(x=>x.banks.sort((a,b)=>(a.order||999)-(b.order||999)||a.title.localeCompare(b.title)));return g;}
-function plannedLeft(sc,banks){return (sc.planned||[]).filter(n=>!banks.some(b=>b.title.toLowerCase().includes(n.toLowerCase())));}
+const limited=()=>!!ME&&!isAdmin()&&Array.isArray(ME.topics);
+function plannedLeft(sc,banks){if(limited())return [];return (sc.planned||[]).filter(n=>!banks.some(b=>b.title.toLowerCase().includes(n.toLowerCase())));}
 async function viewHome(v){
   v.innerHTML=`<div class="spin" style="margin:80px auto"></div>`;
   const [banks,secs]=await Promise.all([loadBanks(),loadSections()]);const progs=await Promise.all(banks.map(b=>D.getProgress(ME.uid,b.id)));
@@ -755,7 +761,7 @@ async function viewStudents(v){
    <div class="panel"><div class="tw"><table class="t"><thead><tr><th>Student</th><th>Batch</th><th>Status</th><th>Access until</th><th class="n">First try</th><th>Last active</th><th></th></tr></thead><tbody id="sb"></tbody></table></div></div>`;
   const draw=()=>{const q=$("#sq").value.toLowerCase(),f=$("#sf").value;
     const rows=st.filter(u=>(!q||`${u.name} ${u.email} ${u.batch}`.toLowerCase().includes(q))&&(f==="all"||(f==="ok"?accessOK(u):!accessOK(u))));
-    $("#sb").innerHTML=rows.map(u=>{const s=studentSummary(u,all);return `<tr><td><div class="who"><span class="av">${esc(initials(u.name))}</span><span><b>${esc(u.name)}</b><br><span class="muted" style="font-size:12.5px">${esc(u.email)}</span></span></div></td><td>${esc(u.batch||"—")}</td><td>${statusChip(u)}</td><td>${u.accessUntil?fmtDate(u.accessUntil):"No end date"}</td><td class="n"><span class="heat" style="${heatColor(s.firstPct)}">${s.firstPct===null?"—":s.firstPct+"%"}</span></td><td class="muted">${ago(u.lastSeen)}</td>
+    $("#sb").innerHTML=rows.map(u=>{const s=studentSummary(u,all);return `<tr><td><div class="who"><span class="av">${esc(initials(u.name))}</span><span><b>${esc(u.name)}</b><br><span class="muted" style="font-size:12.5px">${esc(u.email)}</span></span></div></td><td>${esc(u.batch||"—")}</td><td>${statusChip(u)}${topicsChip(u,all.banks)}</td><td>${u.accessUntil?fmtDate(u.accessUntil):"No end date"}</td><td class="n"><span class="heat" style="${heatColor(s.firstPct)}">${s.firstPct===null?"—":s.firstPct+"%"}</span></td><td class="muted">${ago(u.lastSeen)}</td>
       <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm ${accessOK(u)?"danger":""}" data-tog="${esc(u.uid)}">${accessOK(u)?"Pause":"Give access"}</button><button class="btn sm" data-open="${esc(u.uid)}">Open</button></div></td></tr>`;}).join("")||`<tr><td colspan="7"><div class="empty">No students match.</div></td></tr>`;
     $$("[data-open]").forEach(b=>b.onclick=()=>studentDlg(st.find(u=>u.uid===b.dataset.open),all));
     $$("[data-tog]").forEach(b=>b.onclick=async()=>{const u=st.find(x=>x.uid===b.dataset.tog);const on=!accessOK(u);
@@ -764,36 +770,56 @@ async function viewStudents(v){
   $("#sq").oninput=draw;$("#sf").onchange=draw;$("#addS").onclick=()=>addStudentDlg();draw();
 }
 
-function addStudentDlg(){
-  const pw=genPw();
+/* ---------- topic access picker ---------- */
+async function topicCatalog(){const [banks,secs]=await Promise.all([D.listBanks(),loadSections()]);return groupBanks(banks,secs).filter(g=>g.banks.length);}
+function topicPickerHTML(groups,sel){const lim=Array.isArray(sel);
+  return `<div class="kick" style="margin-top:4px">Topic access</div>
+  <div class="row" style="gap:18px"><label class="chk"><input type="radio" name="tpMode" value="all" ${lim?"":"checked"}> All topics <span class="muted" style="font-size:12.5px">(includes topics you add later)</span></label><label class="chk"><input type="radio" name="tpMode" value="sel" ${lim?"checked":""}> Only selected topics</label></div>
+  <div id="tpBox" class="tpbox" ${lim?"":"hidden"}>${groups.map(g=>`<div class="tpsec"><div class="row" style="justify-content:space-between"><b>${esc(g.sc.name)}</b><span><button type="button" class="btn sm" data-tpall="${esc(g.sc.id)}">All</button> <button type="button" class="btn sm" data-tpnone="${esc(g.sc.id)}">None</button></span></div>
+    <div class="tpgrid">${g.banks.map(b=>`<label class="chk"><input type="checkbox" data-tp="${esc(b.id)}" data-tpsec="${esc(g.sc.id)}" ${lim&&sel.includes(b.id)?"checked":""}> ${b.order?`<span class="muted">${b.order}.</span> `:""}${esc(b.title)}</label>`).join("")}</div></div>`).join("")||'<div class="muted">No topics uploaded yet.</div>'}</div>`;}
+function wireTopicPicker(){$$('input[name=tpMode]').forEach(r=>r.onchange=()=>{$("#tpBox").hidden=$('input[name=tpMode]:checked').value!=="sel";});
+  $$("[data-tpall]").forEach(b=>b.onclick=()=>$$(`[data-tpsec="${b.dataset.tpall}"]`).forEach(c=>c.checked=true));
+  $$("[data-tpnone]").forEach(b=>b.onclick=()=>$$(`[data-tpsec="${b.dataset.tpnone}"]`).forEach(c=>c.checked=false));}
+function readTopicPicker(){const m=$('input[name=tpMode]:checked');if(!m||m.value!=="sel")return null;return $$("[data-tp]").filter(c=>c.checked).map(c=>c.dataset.tp);}
+function topicsChip(u,banks){if(!Array.isArray(u.topics))return "";const n=u.topics.filter(id=>!banks||banks.some(b=>b.id===id)).length;return ` <span class="chip sand" title="Only selected topics">${n} topic${n===1?"":"s"}</span>`;}
+
+async function addStudentDlg(){
+  const pw=genPw();const groups=await topicCatalog();
   openDlg("Add a student",`<div class="g2"><label class="f">Full name *<input type="text" id="nsName" required></label><label class="f">Email (their login) *<input type="email" id="nsEmail" required></label></div>
     <div class="g2"><label class="f">Batch / course<input type="text" id="nsBatch" placeholder="e.g. CU-Dec"></label><label class="f">WhatsApp<input type="tel" id="nsPhone" placeholder="+971 …"></label></div>
     <div class="g2"><label class="f">Starting password<input type="text" id="nsPw" value="${pw}"></label><label class="f">Access until (optional)<input type="date" id="nsUntil"></label></div>
+    ${topicPickerHTML(groups,null)}
     <div class="muted" style="font-size:13px">The student can change the password later with “Forgot password?” on the login page.</div><div id="nsErr" class="chip red" hidden style="padding:8px 12px;white-space:normal"></div>`,
    [["Create login","pri",async()=>{const name=$("#nsName").value.trim(),email=$("#nsEmail").value.trim(),pw=$("#nsPw").value.trim(),until=$("#nsUntil").value;
      if(!name||!/^\S+@\S+\.\S+$/.test(email)){$("#nsErr").textContent="Enter a name and a valid email.";$("#nsErr").hidden=false;return false;}
      if(pw.length<6){$("#nsErr").textContent="Password must be at least 6 characters.";$("#nsErr").hidden=false;return false;}
-     try{await D.createStudent({name,email,password:pw,batch:$("#nsBatch").value.trim(),phone:$("#nsPhone").value.trim(),accessUntil:until?new Date(until+"T23:59:59").getTime():null});}
+     const topics=readTopicPicker();if(topics&&!topics.length){$("#nsErr").textContent="Tick at least one topic, or choose “All topics”.";$("#nsErr").hidden=false;return false;}
+     try{await D.createStudent({name,email,password:pw,topics,batch:$("#nsBatch").value.trim(),phone:$("#nsPhone").value.trim(),accessUntil:until?new Date(until+"T23:59:59").getTime():null});}
      catch(e){$("#nsErr").textContent=errMsg(e);$("#nsErr").hidden=false;return false;}
-     credsDlg(name,email,pw,$("#nsPhone").value.trim());return false;}]]);
+     credsDlg(name,email,pw,$("#nsPhone").value.trim());return false;}]],true);
+  wireTopicPicker();
 }
 function credsDlg(name,email,pw,phone){
   const url=location.href.split("#")[0].split("?")[0];
   const msg=`Hi ${name.split(" ")[0]},\n\nYour FDH Question Bank login is ready:\n\n${url}\nEmail: ${email}\nPassword: ${pw}\n\nOn first sign-in please read and accept the Terms of use & Privacy notice.\nPractise chapter by chapter.\nFlight Deck Hub · LEARN | SIMULATE | FLY`;
   openDlg("Login created ✓",`<div>Send these details to <b>${esc(name)}</b>:</div><div class="cred">${esc(msg)}</div>`,[["Copy","",async()=>{try{await navigator.clipboard.writeText(msg);toast("Copied");}catch(e){toast("Select and copy the text");}return false;}],["Send on WhatsApp","wa",()=>{const ph=(phone||"").replace(/[^\d]/g,"").replace(/^00/,"").replace(/^0/,"971");window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,"_blank");return false;}],["Done","pri",()=>{go(ROUTE);}]]);
 }
-function studentDlg(u,all){
+async function studentDlg(u,all){
+  const groups=await topicCatalog();
   const ps=all.progress.filter(p=>p.uid===u.uid);
   const untilVal=u.accessUntil?new Date(u.accessUntil).toISOString().slice(0,10):"";
   openDlg(u.name,`<div class="row">${statusChip(u)}<span class="muted">${esc(u.email)}</span>${u.phone?`<span class="muted">· ${esc(u.phone)}</span>`:""}<span class="muted">· last active ${ago(u.lastSeen)}</span></div>
    <div class="g2"><label class="f">Batch<input type="text" id="sdBatch" value="${esc(u.batch||"")}"></label><label class="f">Access until<input type="date" id="sdUntil" value="${untilVal}"></label></div>
    <label class="chk"><input type="checkbox" id="sdActive" ${u.active!==false?"checked":""}> Access switched on</label>
+   ${topicPickerHTML(groups,Array.isArray(u.topics)?u.topics:null)}<div id="sdErr" class="chip red" hidden style="padding:8px 12px;white-space:normal"></div>
    ${all.banks.map(b=>{const s=statsFor(b,ps.find(p=>p.bankId===b.id));return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.done}/${s.total} answered · first try ${s.done?s.firstPct+"%":"—"}</div>
      ${Object.entries(b.chapters||{}).map(([k,n])=>{const c=s.ch[k];const p=c&&c.done?pct(c.first,c.done):null;return `<div class="row" style="gap:8px"><span style="width:52%;font-size:13.5px">${esc(k)} · ${esc(n)}</span><div class="bar grow"><i style="width:${c?pct(c.done,c.n):0}%;background:var(--navy-t)"></i></div><span class="heat" style="${heatColor(p)}">${p===null?"—":p+"%"}</span></div>`;}).join("")}`;}).join("")}
    <div class="kick" style="margin-top:6px">Terms of use &amp; privacy</div><div>${u.accepted?`<span class="chip sage">✓ Accepted version ${esc(u.accepted.v)}</span> <span class="muted">last on ${fmtDateTime(u.accepted.at)} · first on ${fmtDateTime(u.accepted.first||u.accepted.at)} · ${u.accepted.n||1} time${(u.accepted.n||1)>1?"s":""}</span>`:'<span class="chip sand">Not accepted yet</span> <span class="muted">— asked every time they sign in</span>'}</div>`,
    [["Send password reset","",async()=>{try{await D.resetPassword(u.email);toast(D.live?"Reset email sent to "+u.email:"Demo: no email sent");}catch(e){toast(errMsg(e));}return false;}],
-    ["Save","pri",async()=>{const until=$("#sdUntil").value;const patch={batch:$("#sdBatch").value.trim(),active:$("#sdActive").checked,accessUntil:until?new Date(until+"T23:59:59").getTime():null};
+    ["Save","pri",async()=>{const until=$("#sdUntil").value;const topics=readTopicPicker();if(topics&&!topics.length){$("#sdErr").textContent="Tick at least one topic, or choose “All topics”.";$("#sdErr").hidden=false;return false;}
+      const patch={batch:$("#sdBatch").value.trim(),active:$("#sdActive").checked,accessUntil:until?new Date(until+"T23:59:59").getTime():null,topics};
       try{await D.updateUser(u.uid,patch);toast("Saved");go(ROUTE);}catch(e){toast("Couldn't save — "+errMsg(e));return false;}}]],true);
+  wireTopicPicker();
 }
 
 /* ---------- question banks (admin) ---------- */
