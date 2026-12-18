@@ -191,6 +191,28 @@ h1.pg{font:800 28px/1.2 var(--f);margin:2px 0 4px}
 .opt:disabled{cursor:default}
 .ans{margin-top:4px;border-radius:16px;padding:14px 16px;background:var(--panel);border:2px solid var(--sage);font-weight:600;line-height:1.55;white-space:pre-wrap}
 .ans .lbl{font:800 12px var(--f);letter-spacing:.06em;text-transform:uppercase;color:var(--sage);margin-bottom:6px}
+.nv{max-width:1180px;margin:0 auto}
+.nvhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 10px}
+.nvt{display:flex;flex-direction:column;min-width:0}.nvt b{font:800 20px var(--f)}.nvt .muted{font-size:13px}
+.nvstage{position:relative;background:#0f1824;border-radius:16px;overflow:hidden;display:flex;align-items:center;justify-content:center;height:min(calc(100vh - 290px),calc((100vw - 40px)*0.5625));height:min(calc(100dvh - 290px),calc((min(100vw,1180px) - 40px)*0.5625));min-height:200px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:var(--sh)}
+.nvstage img{max-width:100%;max-height:100%;object-fit:contain;display:block;transition:opacity .15s;-webkit-user-drag:none;pointer-events:none}
+.nvstage.tall{height:auto;min-height:60vh;max-height:none;align-items:flex-start;background:#e9edf2}
+.nvstage.tall img{width:min(100%,900px);max-height:none;height:auto}
+.nvstage .spin{position:absolute;inset:0;margin:auto}
+.nvzone{position:absolute;top:0;bottom:0;width:22%;background:none;border:0;z-index:2;cursor:pointer;padding:0}.nvzone.l{left:0;cursor:w-resize}.nvzone.r{right:0;cursor:e-resize}
+.nvx{display:none;position:absolute;top:10px;right:10px;z-index:4;width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:20px;cursor:pointer}
+.nvwm{position:absolute;right:12px;bottom:8px;font:600 11px var(--f);color:rgba(128,128,128,.55);z-index:3;pointer-events:none}
+.nvstage.full{position:fixed;inset:0;z-index:200;border-radius:0;height:100vh;height:100dvh;max-height:none;background:#000}
+.nvstage.full .nvx{display:block}
+.nvstage.full.tall{overflow:auto;-webkit-overflow-scrolling:touch;align-items:flex-start;background:#333}
+.nvstage.full.tall img{width:min(100%,1000px);margin:0 auto}
+body.nvlock{overflow:hidden}
+.nvbar{display:flex;align-items:center;gap:12px;margin-top:12px}.nvbar .bar{height:8px}
+.nvgrid{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.nvgrid button{min-width:40px;height:36px;border-radius:9px;border:1px solid var(--line);background:var(--card);font:700 13px var(--f);color:var(--ink);cursor:pointer}
+.nvgrid button.cur{background:var(--peach);border-color:var(--peach);color:#1f2f42}
+@media (max-width:700px){.nvstage{height:auto;min-height:0;aspect-ratio:16/9}.nvstage.tall{aspect-ratio:auto}.nvt b{font-size:17px}.nvbar .btn{padding:10px 12px}.nvtools .btn{padding:6px 10px}}
+@media (orientation:landscape) and (max-height:500px){.nvstage{height:calc(100dvh - 120px);aspect-ratio:auto}}
 .tpbox{border:1px solid var(--line);border-radius:14px;padding:10px 12px;max-height:300px;overflow:auto;display:grid;gap:10px;background:var(--panel)}
 .tpgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 12px;margin-top:4px}.tpgrid .chk{font-size:14px}
 .selfmark{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
@@ -457,6 +479,7 @@ function demoAPI(){
     async deleteBank(id){delete S.banks[id];save();},
     async getProgress(uid,bankId){return clone(S.progress[uid+"__"+bankId])||{uid,bankId,ans:{}};},
     async saveProgress(p){S.progress[p.uid+"__"+p.bankId]=clone({...p,updatedAt:Date.now()});save();},
+    _pg:{},async savePage(id,i,pg){(this._pg[id]=this._pg[id]||[])[i]=pg;},async getPage(id,i){const p=(this._pg[id]||[])[i];if(!p)throw new Error("Page not available in demo after reload — upload the file again");return p;},async deletePages(id,n,from=0){if(this._pg[id])this._pg[id].length=from;},
     async deleteProgress(uid,bankId){delete S.progress[uid+"__"+bankId];save();},
     async listAllProgress(){return clone(Object.values(S.progress));},
     resetDemo(){localStorage.removeItem(KEY);location.reload();}
@@ -504,7 +527,11 @@ async function firebaseAPI(){
     async saveBank(b){const {id,...rest}=b;this._bc=null;await F.setDoc(F.doc(db,"banks",id),{...rest,updatedAt:F.serverTimestamp()});},
     async deleteBank(id){this._bc=null;await F.deleteDoc(F.doc(db,"banks",id));},
     async getProgress(uid,bankId){const s=await F.getDoc(F.doc(db,"progress",uid+"__"+bankId));return s.exists()?s.data():{uid,bankId,ans:{}};},
-    async saveProgress(p){await F.setDoc(F.doc(db,"progress",p.uid+"__"+p.bankId),{uid:p.uid,bankId:p.bankId,ans:p.ans,updatedAt:Date.now()});},
+    async saveProgress(p){const o={uid:p.uid,bankId:p.bankId,ans:p.ans||{},updatedAt:Date.now()};if(p.page!=null){o.page=p.page;o.seen=p.seen||0;}await F.setDoc(F.doc(db,"progress",p.uid+"__"+p.bankId),o);},
+    // Study-notes pages: one document per page in banks/{id}/pages/{nnn} (each under Firestore's 1 MB limit).
+    _pc:{},async savePage(id,i,pg){await F.setDoc(F.doc(db,"banks",id,"pages",String(i).padStart(3,"0")),pg);delete this._pc[id+"/"+i];},
+    async getPage(id,i){const k=id+"/"+i;if(!this._pc[k])this._pc[k]=F.getDoc(F.doc(db,"banks",id,"pages",String(i).padStart(3,"0"))).then(s=>{if(!s.exists())throw new Error("Page missing");return s.data();}).catch(e=>{delete this._pc[k];throw e;});return this._pc[k];},
+    async deletePages(id,n,from=0){for(let i=from;i<n;i++){delete this._pc[id+"/"+i];try{await F.deleteDoc(F.doc(db,"banks",id,"pages",String(i).padStart(3,"0")));}catch(e){}}},
     async deleteProgress(uid,bankId){await F.deleteDoc(F.doc(db,"progress",uid+"__"+bankId));},
     async listAllProgress(){const q=await F.getDocs(F.collection(db,"progress"));return q.docs.map(d=>d.data());},
   };
@@ -520,13 +547,13 @@ function showScreen(s){$("#boot").hidden=s!=="boot";$("#login").hidden=s!=="logi
 
 const STUDENT_TABS=[["home","Home"],["all","Topics"],["terms","Terms & privacy"]];
 const ADMIN_TABS=[["dash","Dashboard"],["students","Students"],["banks","Manage topics"],["home","Practice"],["all","Topics"],["terms","Terms & privacy"]];
-function drawTabs(){const tabs=isAdmin()?ADMIN_TABS:STUDENT_TABS;$("#tabs").innerHTML=tabs.map(([k,l])=>`<button data-r="${k}" ${ROUTE===k||(k==="home"&&["bank","practice","section"].includes(ROUTE))?'aria-current="page"':""}>${l}</button>`).join("");
+function drawTabs(){const tabs=isAdmin()?ADMIN_TABS:STUDENT_TABS;$("#tabs").innerHTML=tabs.map(([k,l])=>`<button data-r="${k}" ${ROUTE===k||(k==="home"&&["bank","practice","section","group"].includes(ROUTE))?'aria-current="page"':""}>${l}</button>`).join("");
   $$("#tabs button").forEach(b=>b.onclick=()=>go(b.dataset.r));}
 let HIST=[],CUR_ARG=null;
 function goBack(){let h;do{h=HIST.pop();}while(h&&h[0]===ROUTE&&JSON.stringify(h[1])===JSON.stringify(CUR_ARG));if(h)go(h[0],h[1],true);else go("home",undefined,true);}
 async function go(r,arg,isBack){if(!isBack&&ROUTE&&ROUTE!=="gate"&&ROUTE!=="practice"&&!(ROUTE===r&&JSON.stringify(arg)===JSON.stringify(CUR_ARG)))HIST.push([ROUTE,CUR_ARG]);if(HIST.length>30)HIST.shift();if(["home","dash"].includes(r)&&!isBack)HIST=[];CUR_ARG=arg;ROUTE=r;drawTabs();window.scrollTo(0,0);const v=$("#view");
   try{
-    if(r==="home")await viewHome(v);else if(r==="all")await viewAll(v);else if(r==="section")await viewSection(v,arg);else if(r==="bank")await viewBank(v,arg);else if(r==="practice")await viewPractice(v,arg);
+    if(r==="home")await viewHome(v);else if(r==="all")await viewAll(v);else if(r==="section")await viewSection(v,arg);else if(r==="group")await viewGroup(v,arg);else if(r==="bank")await viewBank(v,arg);else if(r==="practice")await viewPractice(v,arg);
     else if(r==="terms")viewTerms(v);else if(r==="dash"&&isAdmin())await viewDash(v);else if(r==="students"&&isAdmin())await viewStudents(v);
     else if(r==="banks"&&isAdmin())await viewBanks(v);else await viewHome(v);
   }catch(e){console.error(e);v.innerHTML=`<div class="empty">Something went wrong: ${esc(e.message||e.code||e)}<br><br><button class="btn" onclick="location.reload()">Reload</button></div>`;}
@@ -582,6 +609,7 @@ $("#ftTerms").onclick=e=>{e.preventDefault();if(ROUTE==="gate")return;go("terms"
    4) STUDENT VIEWS
    ===================================================================== */
 function statsFor(bank,prog){
+  if(bank.kind==="notes"){const n=bank.pageCount||0,seen=Math.min(prog&&prog.seen||0,n);return{total:0,done:0,first:0,last:0,firstPct:0,mastery:0,ch:{},notes:true,pages:n,seen,page:prog&&prog.page||0};}
   const ans=prog?prog.ans||{}:{},qs=bank.questions||[];let done=0,first=0,last=0;const ch={};
   Object.keys(bank.chapters||{}).forEach(k=>ch[k]={n:0,done:0,first:0,last:0});
   qs.forEach(q=>{const k=String(q.c);ch[k]=ch[k]||{n:0,done:0,first:0,last:0};ch[k].n++;const a=ans[q.id];if(a){done++;ch[k].done++;if(a.first){first++;ch[k].first++;}if(a.last){last++;ch[k].last++;}}});
@@ -590,6 +618,9 @@ function statsFor(bank,prog){
 async function loadBanks(){BANKS=(await D.listBanks()).map(b=>{if(!b.section&&b.id===SAMPLE_BANK.id)b.section="performance";return b;}).filter(b=>(b.published!==false||isAdmin())&&(!limited()||ME.topics.includes(b.id))).sort((a,b)=>a.title.localeCompare(b.title));return BANKS;}
 function ring(p,col){const r=24,c=2*Math.PI*r;return `<div class="ring"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--line2)" stroke-width="6"/><circle cx="28" cy="28" r="${r}" fill="none" stroke="${col||"var(--sage)"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p/100)}"/></svg><b>${p}%</b></div>`;}
 
+const isNotes=b=>b&&b.kind==="notes";
+function tileMeta(s){return s.notes?`<div class="bar"><i style="width:${pct(s.seen,s.pages)}%"></i></div><span class="m"><span>📖 ${s.pages} pages</span><span>${s.seen?(s.seen>=s.pages?"Read ✓":`Read ${s.seen}/${s.pages}`):"Not opened"}</span></span>`
+  :`<div class="bar"><i style="width:${pct(s.done,s.total)}%"></i></div><span class="m"><span>${s.done}/${s.total} answered</span><span>${s.done?"First try "+s.firstPct+"%":"Not started"}</span></span>`;}
 function navBar(crumbs){return `<div class="navbar"><button class="nb back" data-nav="back">← Back</button><button class="nb" data-nav="home">⌂ Home</button><button class="nb" data-nav="all">☰ Topics</button>${crumbs?`<div class="crumb">${crumbs}</div>`:""}</div>`;}
 function wireNav(){$$("[data-nav]").forEach(b=>b.onclick=()=>{const k=b.dataset.nav;if(k==="back")goBack();else go(k);});}
 let SECTIONS=null;
@@ -599,6 +630,18 @@ function groupBanks(banks,secs){const g=secs.map(sc=>({sc,banks:banks.filter(b=>
   if(limited())for(let k=g.length-1;k>=0;k--)if(!g[k].banks.length)g.splice(k,1);
   g.forEach(x=>x.banks.sort((a,b)=>(a.order||999)-(b.order||999)||a.title.localeCompare(b.title)));return g;}
 const limited=()=>!!ME&&!isAdmin()&&Array.isArray(ME.topics);
+// Topics that share a group name (e.g. two "Air Systems" files) show as one tile that opens to list them.
+const grpKey=b=>(b.group||b.title||"").trim().toLowerCase();
+function tileItems(g,SM){const m=new Map();g.banks.forEach((b,i)=>{const k=grpKey(b);if(!m.has(k))m.set(k,[]);m.get(k).push(b);});
+  const plannedN=b=>(g.sc.planned||[]).findIndex(p=>b.title.toLowerCase().includes(p.toLowerCase()))+1;
+  return [...m.values()].map(list=>{list.sort((a,b)=>(a.order||999)-(b.order||999)||(a.group?1:0)-(b.group?1:0)||a.title.localeCompare(b.title));const lead=list.find(b=>!b.group)||list[0];
+    const n=Math.min(...list.map(b=>b.order||plannedN(b)||99));
+    if(list.length===1)return{b:list[0],s:SM[list[0].id],n};
+    const ss=list.map(b=>SM[b.id]);const s={total:0,done:0,first:0,pages:0,seen:0};ss.forEach(x=>{s.total+=x.total;s.done+=x.done;s.first+=x.first;s.pages+=x.pages||0;s.seen+=x.seen||0;});
+    return{grp:(lead.group||lead.title),banks:list,s,n};});}
+function groupTile(it,sec){const s=it.s;const p=pct(s.done+s.seen,s.total+s.pages);
+  return `<button class="tile" data-grp="${esc(sec)}|${esc(it.grp)}"><span class="t">${it.n&&it.n<99?`<span class="n">${it.n}</span>`:""}${esc(it.grp)}</span><div class="bar"><i style="width:${p}%"></i></div><span class="m"><span>📂 ${it.banks.length} files</span><span>${[s.total?`${s.done}/${s.total} answered`:"",s.pages?`${s.seen}/${s.pages} pages`:""].filter(Boolean).join(" · ")}</span></span></button>`;}
+function wireGroups(){$$("[data-grp]").forEach(x=>x.onclick=()=>{const i=x.dataset.grp.indexOf("|");go("group",{sec:x.dataset.grp.slice(0,i),name:x.dataset.grp.slice(i+1)});});}
 function plannedLeft(sc,banks){if(limited())return [];return (sc.planned||[]).filter(n=>!banks.some(b=>b.title.toLowerCase().includes(n.toLowerCase())));}
 async function viewHome(v){
   v.innerHTML=`<div class="spin" style="margin:80px auto"></div>`;
@@ -615,10 +658,10 @@ async function viewHome(v){
     <div class="stat s3"><small>Sections</small><b>${groups.filter(g=>g.banks.length).length}</b><span>ready to practise</span></div>
     <div class="stat s4"><small>Topics</small><b>${banks.length}</b><span>${banks.reduce((a,b)=>a+Object.keys(b.chapters||{}).length,0)} chapters</span></div>
    </div>
-   <div class="secs">${groups.map((g,k)=>{const q=g.banks.reduce((a,b)=>a+SM[b.id].total,0),d=g.banks.reduce((a,b)=>a+SM[b.id].done,0),left=plannedLeft(g.sc,g.banks).length;
+   <div class="secs">${groups.map((g,k)=>{const q=g.banks.reduce((a,b)=>a+SM[b.id].total,0),d=g.banks.reduce((a,b)=>a+SM[b.id].done,0),pg=g.banks.reduce((a,b)=>a+(SM[b.id].pages||0),0),pgs=g.banks.reduce((a,b)=>a+(SM[b.id].seen||0),0),left=plannedLeft(g.sc,g.banks).length;
      const cnt=left?`${g.banks.length} of ${g.banks.length+left} ready`:g.banks.length>1?`${g.banks.length} topics`:"";
      const open=g.banks.length||left;
-     return `<button class="sect" data-sec="${esc(g.sc.id)}" ${open?"":"disabled"}><span class="no">${k+1}</span><span><h3>${esc(g.sc.name)}</h3><div class="d">${esc(g.sc.desc||"")}<br>${g.banks.length?`${cnt?cnt+" · ":""}${q} questions`:left?`${left} topics · coming soon`:"Coming soon"}</div>${g.banks.length?`<div class="bar"><i style="width:${pct(d,q)}%"></i></div>`:""}</span><span class="go">${open?"›":""}</span></button>`;}).join("")}</div>
+     return `<button class="sect" data-sec="${esc(g.sc.id)}" ${open?"":"disabled"}><span class="no">${k+1}</span><span><h3>${esc(g.sc.name)}</h3><div class="d">${esc(g.sc.desc||"")}<br>${g.banks.length?`${cnt?cnt+" · ":""}${[q?q+" questions":"",pg?pg+" pages":""].filter(Boolean).join(" · ")}`:left?`${left} topics · coming soon`:"Coming soon"}</div>${g.banks.length?`<div class="bar"><i style="width:${pct(d+pgs,q+pg)}%"></i></div>`:""}</span><span class="go">${open?"›":""}</span></button>`;}).join("")}</div>
    ${weak.length?`<div class="sec"><h2>Work on these chapters</h2></div><div class="chs">${weak.slice(0,3).map(w=>`<div class="ch">${ring(w.p,w.p>=80?"var(--sage)":w.p>=65?"var(--sand)":"var(--red)")}<div><h4>${esc(w.name)}</h4><div class="muted" style="font-size:13px">${esc(w.b.title)} · first-try score</div></div><div class="acts"><button class="btn sm" data-wk="${esc(w.b.id)}|${w.k}">Practise mistakes</button></div></div>`).join("")}</div>`:""}`;
   $$("[data-sec]").forEach(x=>x.onclick=()=>{const g=groups.find(y=>y.sc.id===x.dataset.sec);if(g.banks.length===1&&!plannedLeft(g.sc,g.banks).length)go("bank",g.banks[0].id);else go("section",g.sc.id);});
   $$("[data-wk]").forEach(b=>{const[id,k]=b.dataset.wk.split("|");b.onclick=()=>go("practice",{bankId:id,ch:k,mode:"wrong"});});
@@ -629,40 +672,97 @@ async function viewAll(v){
   const SM={};banks.forEach((b,i)=>SM[b.id]=statsFor(b,progs[i]));const groups=groupBanks(banks,secs);
   v.innerHTML=`${navBar("")}<h1 class="pg">Topics</h1><p class="sub">Every section and topic in one place. Tap a topic to open it.</p><div class="lib">
    ${groups.map((g,k)=>{const left=plannedLeft(g.sc,g.banks);
-     const items=[...g.banks.map(b=>({b,s:SM[b.id],n:b.order||(g.sc.planned||[]).findIndex(p=>b.title.toLowerCase().includes(p.toLowerCase()))+1||0})),...left.map(name=>({name,n:(g.sc.planned||[]).indexOf(name)+1}))].sort((a,b)=>(a.n||99)-(b.n||99));
+     const items=[...tileItems(g,SM),...left.map(name=>({name,n:(g.sc.planned||[]).indexOf(name)+1}))].sort((a,b)=>(a.n||99)-(b.n||99));
      return `<h2><span class="no">${k+1}</span>${esc(g.sc.name)} <span class="chip">${g.banks.length} ready${left.length?` · ${left.length} coming`:""}</span></h2>
-      <div class="tiles">${items.length?items.map(it=>it.b?`<button class="tile" data-b="${esc(it.b.id)}"><span class="t">${it.n?`<span class="n">${it.n}</span>`:""}${esc(it.b.title)}</span><div class="bar"><i style="width:${pct(it.s.done,it.s.total)}%"></i></div><span class="m"><span>${it.s.done}/${it.s.total} answered</span><span>${it.s.done?"First try "+it.s.firstPct+"%":"Not started"}</span></span></button>`
+      <div class="tiles">${items.length?items.map(it=>it.grp?groupTile(it,g.sc.id):it.b?`<button class="tile" data-b="${esc(it.b.id)}"><span class="t">${it.n&&it.n<99?`<span class="n">${it.n}</span>`:""}${esc(it.b.title)}</span>${tileMeta(it.s)}</button>`
         :`<button class="tile" disabled><span class="t">${it.n?`<span class="n">${it.n}</span>`:""}${esc(it.name)}</span><span class="m"><span>Coming soon</span></span></button>`).join(""):`<button class="tile" disabled><span class="t">Coming soon</span></button>`}</div>`;}).join("")}</div>`;
-  wireNav();$$("[data-b]").forEach(x=>x.onclick=()=>go("bank",x.dataset.b));
+  wireNav();wireGroups();$$("[data-b]").forEach(x=>x.onclick=()=>go("bank",x.dataset.b));
 }
 async function viewSection(v,id){
   const [banks,secs]=await Promise.all([loadBanks(),SECTIONS?Promise.resolve(SECTIONS):loadSections()]);
   const g=groupBanks(banks,secs).find(x=>x.sc.id===id);if(!g){go("home");return;}
   const progs=await Promise.all(g.banks.map(b=>D.getProgress(ME.uid,b.id)));const left=plannedLeft(g.sc,g.banks);
   const no=groupBanks(banks,secs).findIndex(x=>x.sc.id===id)+1;
-  const items=[...g.banks.map((b,i)=>({b,s:statsFor(b,progs[i]),n:b.order||(g.sc.planned||[]).findIndex(p=>b.title.toLowerCase().includes(p.toLowerCase()))+1||i+1})),...left.map(name=>({name,n:(g.sc.planned||[]).indexOf(name)+1}))].sort((a,b)=>a.n-b.n);
+  const SM={};g.banks.forEach((b,i)=>SM[b.id]=statsFor(b,progs[i]));
+  const items=[...tileItems(g,SM),...left.map(name=>({name,n:(g.sc.planned||[]).indexOf(name)+1}))].sort((a,b)=>a.n-b.n);
   v.innerHTML=`${navBar(`<span>${no}. ${esc(g.sc.name)}</span>`)}
    <h1 class="pg">${esc(g.sc.name)}</h1><p class="sub">${esc(g.sc.desc||"")} · ${g.banks.length} ready${left.length?` · ${left.length} coming soon`:""}</p>${!g.banks.length?`<div class="empty" style="margin-bottom:14px">Questions for this section are being prepared — they will appear here as soon as they are added.</div>`:""}
-   <div class="tiles">${items.map(it=>it.b?`<button class="tile" data-b="${esc(it.b.id)}"><span class="t"><span class="n">${it.n}</span>${esc(it.b.title)}</span><div class="bar"><i style="width:${pct(it.s.done,it.s.total)}%"></i></div><span class="m"><span>${it.s.done}/${it.s.total} answered</span><span>${it.s.done?"First try "+it.s.firstPct+"%":"Not started"}</span></span></button>`
+   <div class="tiles">${items.map(it=>it.grp?groupTile(it,g.sc.id):it.b?`<button class="tile" data-b="${esc(it.b.id)}"><span class="t">${it.n<99?`<span class="n">${it.n}</span>`:""}${esc(it.b.title)}</span>${tileMeta(it.s)}</button>`
      :`<button class="tile" disabled><span class="t"><span class="n">${it.n}</span>${esc(it.name)}</span><span class="m"><span>Coming soon</span></span></button>`).join("")}</div>`;
-  wireNav();$$("[data-b]").forEach(x=>x.onclick=()=>go("bank",x.dataset.b));
+  wireNav();wireGroups();$$("[data-b]").forEach(x=>x.onclick=()=>go("bank",x.dataset.b));
+}
+async function viewGroup(v,a){
+  const [banks,secs]=await Promise.all([loadBanks(),SECTIONS?Promise.resolve(SECTIONS):loadSections()]);
+  const g=groupBanks(banks,secs).find(x=>x.sc.id===a.sec);const list=g?g.banks.filter(b=>grpKey(b)===a.name.trim().toLowerCase()):[];
+  if(!list.length){go(g?"section":"home",g?a.sec:undefined);return;}if(list.length===1){go("bank",list[0].id);return;}
+  list.sort((x,y)=>(x.group?1:0)-(y.group?1:0)||(x.order||999)-(y.order||999)||x.title.localeCompare(y.title));
+  const progs=await Promise.all(list.map(b=>D.getProgress(ME.uid,b.id)));
+  v.innerHTML=`${navBar(`<button id="backSec">${esc(g.sc.name)}</button><span>›</span><span>${esc(a.name)}</span>`)}
+   <h1 class="pg">${esc(a.name)}</h1><p class="sub">${list.length} files — choose one to open.</p>
+   <div class="tiles">${list.map((b,i)=>`<button class="tile" data-b="${esc(b.id)}"><span class="t"><span class="n">${i+1}</span>${esc(b.title)}</span>${b.subtitle?`<span class="muted" style="font-size:13px;margin:-2px 0 4px">${esc(b.subtitle)}</span>`:""}${tileMeta(statsFor(b,progs[i]))}</button>`).join("")}</div>`;
+  wireNav();$("#backSec").onclick=()=>go("section",g.sc.id);$$("[data-b]").forEach(x=>x.onclick=()=>go("bank",x.dataset.b));
 }
 
 async function viewBank(v,id){
   const b=await D.getBank(id);if(!b){go("home");return;}const p=await D.getProgress(ME.uid,id);const s=statsFor(b,p);
   const secs=SECTIONS||await loadSections();const sc=secs.find(x=>x.id===b.section);const many=sc&&(BANKS.filter(x=>x.section===sc.id).length>1||plannedLeft(sc,BANKS.filter(x=>x.section===sc.id)).length);
+  const mates=BANKS.filter(x=>x.section===b.section&&grpKey(x)===grpKey(b));const gname=mates.length>1?(mates.find(x=>!x.group)||b).group||(mates.find(x=>!x.group)||b).title:"";
+  if(isNotes(b))return viewNotes(v,b,p,sc,many,gname);
   v.innerHTML=`${navBar(`${sc?`${many?`<button id="backSec">${esc(sc.name)}</button>`:`<span>${esc(sc.name)}</span>`}<span>›</span>`:""}<span>${esc(b.title)}</span>`)}
+   ${gname?`<div class="row" style="margin:2px 0 -4px"><button class="btn sm" id="backGrp">‹ All ${esc(gname)} files</button></div>`:""}
    <div class="kick" style="margin-top:4px">${esc(b.fleet||"")}</div><h1 class="pg">${esc(b.title)}</h1>
    <p class="sub">${s.total} question${s.total===1?"":"s"} · answered ${s.done} · first-try score ${s.firstPct}%</p>
    <div class="row" style="margin-bottom:16px"><button class="btn pri" id="all">Practise all — continue</button><button class="btn" id="allWrong">My mistakes (${s.done-s.last})</button><button class="btn" id="q20">Quick 20 random</button><span class="grow"></span><button class="btn sm danger" id="reset">Reset &amp; start again</button></div>
    <div class="chs">${Object.entries(b.chapters||{}).map(([k,name])=>{const c=s.ch[k]||{n:0,done:0,first:0,last:0};const fp=c.done?pct(c.first,c.done):0;
      return `<div class="ch">${ring(pct(c.done,c.n),"var(--navy-t)")}<div><h4>Chapter ${esc(k)} · ${esc(name)}</h4><div class="meta"><span><b>${c.done}/${c.n}</b> answered</span><span>First try <b style="color:${c.done?(fp>=80?"var(--sage)":fp>=65?"var(--sand-d)":"var(--red)"):"inherit"}">${c.done?fp+"%":"—"}</b></span>${c.done-c.last>0?`<span class="chip red">${c.done-c.last} to fix</span>`:""}</div></div>
      <div class="acts"><button class="btn sm pri" data-ch="${esc(k)}">${c.done&&c.done<c.n?"Continue":c.done===c.n&&c.n?"Review":"Start"}</button>${c.done-c.last>0?`<button class="btn sm" data-chw="${esc(k)}">Mistakes</button>`:""}</div></div>`;}).join("")}</div>`;
-  wireNav();if($("#backSec"))$("#backSec").onclick=()=>go("section",sc.id);
+  wireNav();if($("#backSec"))$("#backSec").onclick=()=>go("section",sc.id);if($("#backGrp"))$("#backGrp").onclick=()=>go("group",{sec:b.section,name:gname});
   $("#all").onclick=()=>go("practice",{bankId:id,mode:"all"});$("#allWrong").onclick=()=>go("practice",{bankId:id,mode:"wrong"});$("#q20").onclick=()=>go("practice",{bankId:id,mode:"quick"});
   $$("[data-ch]").forEach(x=>x.onclick=()=>go("practice",{bankId:id,ch:x.dataset.ch,mode:"all"}));
   $$("[data-chw]").forEach(x=>x.onclick=()=>go("practice",{bankId:id,ch:x.dataset.chw,mode:"wrong"}));
   $("#reset").onclick=()=>confirmBox("Reset and start again?","All your answers for this topic will be cleared and you start again from question 1.","Reset & start again",async()=>{await D.deleteProgress(ME.uid,id);toast("Reset done — start again from question 1");go("bank",id);});
+}
+
+/* ---------- study notes viewer (slides / pages) ---------- */
+async function viewNotes(v,b,prog,sc,many,gname){
+  const n=b.pageCount||0;let i=Math.min(Math.max(prog.page||0,0),Math.max(n-1,0)),seen=prog.seen||0,saveT=null,tok=0;
+  v.innerHTML=`${navBar(`${sc?`${many?`<button id="backSec">${esc(sc.name)}</button>`:`<span>${esc(sc.name)}</span>`}<span>›</span>`:""}<span>${esc(b.title)}</span>`)}
+   <div class="nv" id="nv">
+    ${gname?`<div class="row" style="margin:2px 0 6px"><button class="btn sm" id="backGrp">‹ All ${esc(gname)} files</button></div>`:""}
+    <div class="nvhead"><div class="nvt"><b>${esc(b.title)}</b>${b.subtitle?`<span class="muted">${esc(b.subtitle)}</span>`:""}</div>
+     <div class="row nvtools"><span class="chip" id="nvCnt"></span><button class="btn sm" id="nvGrid">▦ Pages</button><button class="btn sm" id="nvFull">⛶ Full screen</button></div></div>
+    <div class="nvstage" id="nvStage"><button class="nvzone l" id="nvL" aria-label="Previous page"></button><img id="nvImg" alt="" draggable="false"><div class="spin" id="nvSpin"></div><button class="nvzone r" id="nvR" aria-label="Next page"></button><button class="nvx" id="nvX" aria-label="Exit full screen">✕</button><div class="nvwm">${esc(ME.name||"")} · ${esc(ME.email||"")}</div></div>
+    <div class="nvbar"><button class="btn" id="nvPrev">‹ Previous</button><div class="bar peach grow"><i id="nvProg"></i></div><button class="btn pri" id="nvNext">Next ›</button></div>
+    <div class="nvgrid" id="nvGridBox" hidden>${Array.from({length:n},(_,k)=>`<button data-pg="${k}">${k+1}</button>`).join("")}</div>
+   </div>`;
+  wireNav();if($("#backSec"))$("#backSec").onclick=()=>go("section",sc.id);if($("#backGrp"))$("#backGrp").onclick=()=>go("group",{sec:b.section,name:gname});
+  const img=$("#nvImg"),stage=$("#nvStage");
+  const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{D.saveProgress({uid:ME.uid,bankId:b.id,ans:{},page:i,seen}).catch(()=>{});},1200);};
+  async function show(k){if(!n)return;i=Math.max(0,Math.min(n-1,k));const my=++tok;
+    $("#nvCnt").textContent=`${i+1} / ${n}`;$("#nvProg").style.width=pct(i+1,n)+"%";$("#nvPrev").disabled=i===0;$("#nvNext").textContent=i===n-1?"Finish ✓":"Next ›";
+    $$("#nvGridBox button").forEach(x=>x.classList.toggle("cur",+x.dataset.pg===i));
+    $("#nvSpin").hidden=false;img.style.opacity=.25;
+    try{const pg=await D.getPage(b.id,i);if(my!==tok)return;stage.classList.toggle("tall",(pg.h||1)>(pg.w||1));img.src=pg.img;img.style.opacity=1;}
+    catch(e){if(my===tok){img.removeAttribute("src");toast("Couldn't load this page — check your internet");}}
+    finally{if(my===tok)$("#nvSpin").hidden=true;}
+    if(i+1>seen)seen=i+1;persist();if(i+1<n)D.getPage(b.id,i+1).catch(()=>{});
+    if(!stage.classList.contains("full"))stage.scrollTop=0;}
+  const next=()=>{if(i<n-1)show(i+1);else{toast("End of "+b.title);}},prev=()=>{if(i>0)show(i-1);};
+  $("#nvNext").onclick=next;$("#nvPrev").onclick=prev;$("#nvL").onclick=prev;$("#nvR").onclick=next;
+  $("#nvGrid").onclick=()=>{$("#nvGridBox").hidden=!$("#nvGridBox").hidden;};
+  $$("#nvGridBox button").forEach(x=>x.onclick=()=>{show(+x.dataset.pg);$("#nvGridBox").hidden=true;window.scrollTo({top:0,behavior:"smooth"});});
+  const setFull=on=>{stage.classList.toggle("full",on);document.body.classList.toggle("nvlock",on);
+    try{if(on&&stage.requestFullscreen&&!document.fullscreenElement)stage.requestFullscreen().catch(()=>{});if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}};
+  $("#nvFull").onclick=()=>setFull(true);$("#nvX").onclick=()=>setFull(false);
+  document.onfullscreenchange=()=>{if(!document.fullscreenElement&&stage.classList.contains("full"))setFull(false);};
+  img.oncontextmenu=e=>e.preventDefault();
+  let tx=0,ty=0,multi=false;stage.addEventListener("touchstart",e=>{multi=e.touches.length>1;tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+  stage.addEventListener("touchend",e=>{if(multi||(window.visualViewport&&window.visualViewport.scale>1.05))return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){dx<0?next():prev();}},{passive:true});
+  const key=e=>{if(ROUTE!=="bank"||!document.getElementById("nv")){document.removeEventListener("keydown",key);return;}if($("#dlg").open)return;
+    if(e.key==="ArrowRight"||e.key==="PageDown"||e.key===" "){e.preventDefault();next();}else if(e.key==="ArrowLeft"||e.key==="PageUp"){e.preventDefault();prev();}else if(e.key==="Escape")setFull(false);};
+  if(window.__pkey)document.removeEventListener("keydown",window.__pkey);window.__pkey=key;document.addEventListener("keydown",key);
+  if(!n){$("#nvSpin").hidden=true;stage.innerHTML='<div class="empty">No pages in this topic.</div>';return;}
+  show(i);
 }
 
 /* ---------- practice ---------- */
@@ -812,7 +912,7 @@ async function studentDlg(u,all){
    <div class="g2"><label class="f">Batch<input type="text" id="sdBatch" value="${esc(u.batch||"")}"></label><label class="f">Access until<input type="date" id="sdUntil" value="${untilVal}"></label></div>
    <label class="chk"><input type="checkbox" id="sdActive" ${u.active!==false?"checked":""}> Access switched on</label>
    ${topicPickerHTML(groups,Array.isArray(u.topics)?u.topics:null)}<div id="sdErr" class="chip red" hidden style="padding:8px 12px;white-space:normal"></div>
-   ${all.banks.map(b=>{const s=statsFor(b,ps.find(p=>p.bankId===b.id));return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.done}/${s.total} answered · first try ${s.done?s.firstPct+"%":"—"}</div>
+   ${all.banks.map(b=>{const s=statsFor(b,ps.find(p=>p.bankId===b.id));if(s.notes)return `<div class="kick" style="margin-top:6px">${esc(b.title)} · 📖 read ${s.seen}/${s.pages} pages</div>`;return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.done}/${s.total} answered · first try ${s.done?s.firstPct+"%":"—"}</div>
      ${Object.entries(b.chapters||{}).map(([k,n])=>{const c=s.ch[k];const p=c&&c.done?pct(c.first,c.done):null;return `<div class="row" style="gap:8px"><span style="width:52%;font-size:13.5px">${esc(k)} · ${esc(n)}</span><div class="bar grow"><i style="width:${c?pct(c.done,c.n):0}%;background:var(--navy-t)"></i></div><span class="heat" style="${heatColor(p)}">${p===null?"—":p+"%"}</span></div>`;}).join("")}`;}).join("")}
    <div class="kick" style="margin-top:6px">Terms of use &amp; privacy</div><div>${u.accepted?`<span class="chip sage">✓ Accepted version ${esc(u.accepted.v)}</span> <span class="muted">last on ${fmtDateTime(u.accepted.at)} · first on ${fmtDateTime(u.accepted.first||u.accepted.at)} · ${u.accepted.n||1} time${(u.accepted.n||1)>1?"s":""}</span>`:'<span class="chip sand">Not accepted yet</span> <span class="muted">— asked every time they sign in</span>'}</div>`,
    [["Send password reset","",async()=>{try{await D.resetPassword(u.email);toast(D.live?"Reset email sent to "+u.email:"Demo: no email sent");}catch(e){toast(errMsg(e));}return false;}],
@@ -825,7 +925,10 @@ async function studentDlg(u,all){
 /* ---------- question banks (admin) ---------- */
 async function viewBanks(v){
   const [banks,secs]=await Promise.all([loadBanks(),loadSections()]);
-  const secOpts=cur=>secs.map(sc=>`<option value="${esc(sc.id)}" ${sc.id===cur?"selected":""}>${esc(sc.name)}</option>`).join("")+`<option value="" ${!cur||!secs.some(x=>x.id===cur)?"selected":""}>— No section —</option>`;
+  const grpOpts=(sec,cur,selfId)=>{const names=[...new Map(banks.filter(x=>x.section===sec&&x.id!==selfId&&sec).map(x=>{const n=x.group||x.title;return[n.toLowerCase(),n];})).values()].sort((a,b)=>a.localeCompare(b));
+    const has=cur&&names.some(n=>n.toLowerCase()===cur.toLowerCase());
+    return `<option value="">— Own tile —</option>`+names.map(n=>`<option value="${esc(n)}" ${cur&&cur.toLowerCase()===n.toLowerCase()?"selected":""}>Inside “${esc(n)}”</option>`).join("")+(cur&&!has?`<option value="${esc(cur)}" selected>Inside “${esc(cur)}”</option>`:"")+`<option value="__new">+ New folder…</option>`;};
+  const secOpts=cur=>(SECTIONS||secs).map(sc=>`<option value="${esc(sc.id)}" ${sc.id===cur?"selected":""}>${esc(sc.name)}</option>`).join("")+`<option value="" ${!cur||!(SECTIONS||secs).some(x=>x.id===cur)?"selected":""}>— No section —</option>`;
   v.innerHTML=`<div class="kick">Instructor</div><h1 class="pg">Topics</h1><p class="sub">Arrange the home-page sections, add topics, hide or show them, and check the questions.</p>
    <div class="panel pad secadmin" style="margin-bottom:18px"><div class="row"><h2 style="margin:0;font:800 19px var(--f)">Home-page sections</h2><span class="grow"></span><button class="btn sm" id="secAdd">+ Add section</button><button class="btn sm pri" id="secSave">Save sections</button></div>
     <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Students see these in this order. “Coming soon” list: one topic per line — each shows as coming soon until you upload a topic with that name.</p>
@@ -833,11 +936,12 @@ async function viewBanks(v){
       <div style="display:flex;flex-direction:column;gap:6px"><input type="text" class="sn" value="${esc(sc.name)}" aria-label="Section name"><input type="text" class="sd" value="${esc(sc.desc||"")}" placeholder="Short description" aria-label="Description"></div>
       <textarea class="sp" placeholder="Coming soon topics (optional)" aria-label="Coming soon topics">${esc((sc.planned||[]).join("\n"))}</textarea>
       <div class="row" style="flex-wrap:nowrap"><button class="btn sm" data-up="${i}" ${i?"":"disabled"} aria-label="Move up">↑</button><button class="btn sm" data-dn="${i}" ${i<secs.length-1?"":"disabled"} aria-label="Move down">↓</button><button class="btn sm danger" data-rm="${i}" aria-label="Remove section">✕</button></div></div>`).join("")}</div></div>
-   <div class="row" style="margin-bottom:16px"><label class="btn pri" style="cursor:pointer">⇪ Upload topics (JSON or CSV — pick one or many)<input type="file" id="upB" accept=".json,.csv,text/csv,application/json" multiple hidden></label><button class="btn" id="tpl">Download CSV template</button>${banks.some(b=>b.id===SAMPLE_BANK.id)||!SAMPLE_BANK.questions.length?"":`<button class="btn nav" id="seed">Add sample: ${esc(SAMPLE_BANK.title)}</button>`}${!D.live?'<span class="grow"></span><button class="btn sm danger" id="rdemo">Reset demo data</button>':""}</div>
-   <div class="banks">${banks.map(b=>`<div class="bank" style="border-left-color:${b.published===false?"var(--line)":"var(--sage)"}"><div class="row">${b.published===false?'<span class="chip red">Hidden</span>':'<span class="chip sage">Visible to students</span>'}<span class="chip sand">${b.questions.length} questions</span></div>
+   <div class="row" style="margin-bottom:16px"><label class="btn pri" style="cursor:pointer">⇪ Upload topics (pick one or many)<input type="file" id="upB" accept=".json,application/json" multiple hidden></label>${banks.some(b=>b.id===SAMPLE_BANK.id)||!SAMPLE_BANK.questions.length?"":`<button class="btn nav" id="seed">Add sample: ${esc(SAMPLE_BANK.title)}</button>`}${!D.live?'<span class="grow"></span><button class="btn sm danger" id="rdemo">Reset demo data</button>':""}</div>
+   <div class="banks">${banks.map(b=>`<div class="bank" style="border-left-color:${b.published===false?"var(--line)":"var(--sage)"}"><div class="row">${b.published===false?'<span class="chip red">Hidden</span>':'<span class="chip sage">Visible to students</span>'}<span class="chip sand">${isNotes(b)?"📖 "+b.pageCount+" pages · study notes":b.questions.length+" questions"}</span></div>
      <h3>${esc(b.title)}</h3><div class="muted" style="font-size:13.5px">${Object.entries(b.chapters||{}).map(([k,n])=>`${esc(k)}. ${esc(n)}`).join(" · ")}</div>
      <div class="row"><label class="f" style="flex:1">Section<select data-sec="${esc(b.id)}">${secOpts(b.section)}</select></label><label class="f" style="width:90px">No.<input type="number" min="1" max="99" value="${b.order||""}" data-ord="${esc(b.id)}" placeholder="—"></label></div>
-     <div class="row"><button class="btn sm" data-vis="${esc(b.id)}">${b.published===false?"Show to students":"Hide from students"}</button><button class="btn sm" data-prev="${esc(b.id)}">Preview questions</button><button class="btn sm" data-exp="${esc(b.id)}">Export</button><button class="btn sm danger" data-del="${esc(b.id)}">Delete</button></div></div>`).join("")||'<div class="empty">No topics yet — add the sample or upload one.</div>'}</div>`;
+     <div class="row"><label class="f" style="flex:1">Show as<select data-grpsel="${esc(b.id)}">${grpOpts(b.section,b.group,b.id)}</select></label></div>
+     <div class="row"><button class="btn sm" data-vis="${esc(b.id)}">${b.published===false?"Show to students":"Hide from students"}</button>${isNotes(b)?`<button class="btn sm" data-open="${esc(b.id)}">Open notes</button>`:`<button class="btn sm" data-prev="${esc(b.id)}">Preview questions</button><button class="btn sm" data-exp="${esc(b.id)}">Export</button>`}<button class="btn sm danger" data-del="${esc(b.id)}">Delete</button></div></div>`).join("")||'<div class="empty">No topics yet — add the sample or upload one.</div>'}</div>`;
   const readSecs=()=>$$("#secList .srow").map((r,i)=>({id:secs[+r.dataset.i].id,name:r.querySelector(".sn").value.trim()||"Section",desc:r.querySelector(".sd").value.trim(),planned:r.querySelector(".sp").value.split("\n").map(x=>x.trim()).filter(Boolean)}));
   const saveSecs=async(list,msg)=>{await D.saveSections(list);SECTIONS=list;toast(msg||"Sections saved");viewBanks(v);};
   $("#secSave").onclick=()=>saveSecs(readSecs());
@@ -845,38 +949,63 @@ async function viewBanks(v){
   $$("[data-up]").forEach(x=>x.onclick=()=>{const l=readSecs(),i=+x.dataset.up;[l[i-1],l[i]]=[l[i],l[i-1]];saveSecs(l,"Order saved");});
   $$("[data-dn]").forEach(x=>x.onclick=()=>{const l=readSecs(),i=+x.dataset.dn;[l[i+1],l[i]]=[l[i],l[i+1]];saveSecs(l,"Order saved");});
   $$("[data-rm]").forEach(x=>x.onclick=()=>{const l=readSecs(),i=+x.dataset.rm,n=banks.filter(b=>b.section===l[i].id).length;confirmBox(`Remove “${l[i].name}”?`,n?`${n} topic(s) in it will move to “Other topics”. No questions are deleted.`:"The section is empty.","Remove section",async()=>{l.splice(i,1);await saveSecs(l,"Section removed");});});
-  $$("[data-sec]").forEach(x=>x.onchange=async()=>{const b=banks.find(y=>y.id===x.dataset.sec);b.section=x.value;await D.saveBank(b);toast("Moved to "+(secs.find(sc=>sc.id===x.value)||{name:"no section"}).name);});
+  $$("[data-sec]").forEach(x=>x.onchange=async()=>{const b=banks.find(y=>y.id===x.dataset.sec);b.section=x.value;b.group="";await D.saveBank(b);toast("Moved to "+((SECTIONS||secs).find(sc=>sc.id===x.value)||{name:"no section"}).name);viewBanks(v);});
+  $$("[data-grpsel]").forEach(x=>x.onchange=async()=>{const b=banks.find(y=>y.id===x.dataset.grpsel);
+    if(x.value==="__new"){const nm=(prompt("Folder name (e.g. LVO Procedures):","")||"").trim();if(!nm){x.value=b.group||"";return;}b.group=nm;}else b.group=x.value;
+    if(b.group===b.title)b.group="";
+    if(b.group){const lead=banks.find(y=>y.id!==b.id&&y.section===b.section&&(y.group||y.title).toLowerCase()===b.group.toLowerCase());if(lead&&lead.order&&!b.order)b.order=lead.order;}
+    await D.saveBank(b);toast(b.group?`Now inside “${b.group}”`:"Shown as its own tile");viewBanks(v);});
   $$("[data-ord]").forEach(x=>x.onchange=async()=>{const b=banks.find(y=>y.id===x.dataset.ord);b.order=+x.value||null;await D.saveBank(b);toast("Number saved");});
   const seed=$("#seed");if(seed)seed.onclick=async()=>{await D.saveBank(SAMPLE_BANK);toast("Sample topic added");viewBanks(v);};
   const rd=$("#rdemo");if(rd)rd.onclick=()=>confirmBox("Reset demo data?","All demo students, answers and banks go back to the start.","Reset",()=>D.resetDemo());
-  $("#tpl").onclick=()=>dl("FDH_question_bank_template.csv",new Blob(["﻿chapter,chapter_name,type,question,correct_answer,wrong_1,wrong_2,wrong_3,reference,explanation\r\n1,Introduction,DEF,\"What is ...?\",\"The right answer\",\"Wrong answer 1\",\"Wrong answer 2\",\"Wrong answer 3\",\"1.2 Section name\",\"Why the right answer is right\"\r\n"],{type:"text/csv"}));
   $$("[data-vis]").forEach(x=>x.onclick=async()=>{const b=banks.find(y=>y.id===x.dataset.vis);b.published=b.published===false;await D.saveBank(b);toast(b.published?"Visible to students":"Hidden from students");viewBanks(v);});
-  $$("[data-del]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.del);confirmBox(`Delete “${b.title}”?`,"Students' answers for it stay saved but they won't see the topic. You can upload it again later.","Delete topic",async()=>{await D.deleteBank(b.id);toast("Topic deleted");viewBanks(v);});});
+  $$("[data-del]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.del);confirmBox(`Delete “${b.title}”?`,"Students' answers for it stay saved but they won't see the topic. You can upload it again later.","Delete topic",async()=>{if(isNotes(b))await D.deletePages(b.id,b.pageCount||0);await D.deleteBank(b.id);toast("Topic deleted");viewBanks(v);});});
+  $$(".banks [data-open]").forEach(x=>x.onclick=()=>go("bank",x.dataset.open));
   $$("[data-exp]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.exp);dl(b.id+".json",new Blob([JSON.stringify(b,null,1)],{type:"application/json"}));});
   $$("[data-prev]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.prev);
     openDlg(b.title,b.questions.map((q,i)=>`<div style="border-bottom:1px solid var(--line2);padding-bottom:10px"><div class="row"><span class="chip sand">Q${i+1}</span><span class="chip">Ch ${esc(q.c)}</span><span class="chip peach">${esc(TYPES[q.t]||q.t||"")}</span></div><div style="font-weight:700;margin:6px 0">${esc(q.q)}</div>${isOpen(q)?`<div style="color:var(--sage);font-weight:700">✓ ${esc(q.a||"")}</div>`:`<div style="color:var(--sage);font-weight:700">✓ ${esc(q.o[0])}</div>${q.o.slice(1).map(o=>`<div class="muted">✗ ${esc(o)}</div>`).join("")}`}<div class="muted" style="font-size:13px;margin-top:4px">${esc(q.e)} — <i>${esc(q.r)}</i></div></div>`).join(""),[["Close","pri",()=>{}]],true);});
   $("#upB").onchange=async e=>{const fs=[...e.target.files];const f=fs[0];if(!f)return;e.target.value="";
-    if(fs.length>1){try{const list=[];for(const x of fs){const t=await x.text();const bk=x.name.toLowerCase().endsWith(".json")?parseJSONBank(t):parseCSVBank(t,x.name);if(bk.questions.length)list.push(bk);}
+    if(fs.length>1){try{const list=[];for(const x of fs){const t=await x.text();const bk=x.name.toLowerCase().endsWith(".json")?parseJSONBank(t):parseCSVBank(t,x.name);if(bk.questions.length||isNotes(bk))list.push(bk);}
         if(!list.length)throw new Error("No questions found");const secName=id=>(secs.find(sc=>sc.id===id)||{name:"Other topics"}).name;
-        confirmBox(`Add ${list.length} topics?`,`${list.reduce((n,x)=>n+x.questions.length,0)} questions. ${list.filter(x=>banks.some(y=>y.id===x.id)).length?"Topics with the same name will be replaced. ":""}`,"Add all",async()=>{for(const x of list){await D.saveBank(x);}toast(`${list.length} topics added`);viewBanks(v);},
-          `<div style="max-height:260px;overflow:auto;font-size:14px">${list.map(x=>`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line2)"><span class="chip">${esc(secName(x.section))}${x.order?" · "+x.order:""}</span><b>${esc(x.title)}</b><span class="muted">${x.questions.length} q</span></div>`).join("")}</div>`);
+        confirmBox(`Add ${list.length} topics?`,`${list.map(topicSize).join(" · ")}. ${list.filter(x=>banks.some(y=>y.id===x.id)).length?"Topics with the same name will be replaced. ":""}`,"Add all",async()=>{await ensureSections(list);for(const x of list){await saveTopic(x,banks.find(y=>y.id===x.id));}toast(`${list.length} topics added`);viewBanks(v);},
+          `<div style="max-height:260px;overflow:auto;font-size:14px">${list.map(x=>`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line2)"><span class="chip">${esc(secName(x.section))}${x.order?" · "+x.order:""}</span><b>${esc(x.title)}</b><span class="muted">${isNotes(x)?x.pageCount+" pages":x.questions.length+" q"}</span></div>`).join("")}</div>`);
       }catch(err){toast("Couldn't read those files: "+(err.message||err));}return;}
     try{const text=await f.text();const b=f.name.toLowerCase().endsWith(".json")?parseJSONBank(text):parseCSVBank(text,f.name);
-      if(!b.questions.length)throw new Error("No questions found");
+      if(!b.questions.length&&!isNotes(b))throw new Error("No questions found");
       const ex=banks.find(x=>x.id===b.id);
-      confirmBox(`Add “${b.title}”?`,`${b.questions.length} questions in ${Object.keys(b.chapters).length} chapters.${ex?" A topic with this name exists and will be replaced.":""}`,ex?"Replace topic":"Add topic",async()=>{await D.saveBank(b);toast("Topic added");viewBanks(v);},`<label class="f">Topic name<input type="text" id="cbTitle" value="${esc(b.title)}"></label><div class="g2"><label class="f">Section<select id="cbSec">${secOpts(b.section||(ex&&ex.section))}</select></label><label class="f">No. in section<input type="number" id="cbOrd" min="1" max="99" value="${b.order||(ex&&ex.order)||""}"></label></div>`,()=>{const t=$("#cbTitle");if(t&&t.value.trim()){b.title=t.value.trim();}b.section=$("#cbSec").value;b.order=+$("#cbOrd").value||null;});
+      if(b.sectionName)await ensureSections([b]);
+      let keep=false;
+      confirmBox(`Add “${b.title}”?`,`${topicSize(b)}.${ex?" A topic with this name exists and will be replaced.":""}`,ex?"Replace topic":"Add topic",async()=>{await saveTopic(b,keep?null:ex);toast("Topic added");viewBanks(v);},`<label class="f">Topic name<input type="text" id="cbTitle" value="${esc(b.title)}"></label><div class="g2"><label class="f">Section<select id="cbSec">${secOpts(b.section||(ex&&ex.section))}</select></label><label class="f">No. in section<input type="number" id="cbOrd" min="1" max="99" value="${b.order||(ex&&ex.order)||""}"></label></div>${ex?`<label class="chk" style="margin:2px 0 4px"><input type="checkbox" id="cbKeep"> Keep both — add this as a new file instead of replacing</label>`:""}<label class="f">Show as<select id="cbGrp">${grpOpts(b.section||(ex&&ex.section),b.group||(ex&&ex.group),b.id)}</select></label><label class="f" id="cbNewW" hidden>New folder name<input type="text" id="cbNew" placeholder="e.g. LVO Procedures"></label><div class="muted" style="font-size:13px;margin-top:-4px">Choose “Inside …” to put this file inside another topic of this section, or “+ New folder…” to start a folder. Students tap the folder and see every file in it.</div>`,()=>{const t=$("#cbTitle");if(t&&t.value.trim()){b.title=t.value.trim();}if($("#cbKeep")&&$("#cbKeep").checked){let n=2;while(banks.some(y=>y.id===b.id+"-"+n))n++;b.id=b.id+"-"+n;keep=true;}b.section=$("#cbSec").value;b.group=$("#cbGrp").value==="__new"?($("#cbNew").value||"").trim():$("#cbGrp").value;b.order=+$("#cbOrd").value||null;
+        if(b.group&&!b.order){const lead=banks.find(y=>y.section===b.section&&(y.group||y.title).toLowerCase()===b.group.toLowerCase());if(lead)b.order=lead.order||null;}});
+      if($("#cbSec"))$("#cbSec").addEventListener("change",()=>{$("#cbGrp").innerHTML=grpOpts($("#cbSec").value,"",b.id);$("#cbNewW").hidden=true;});
+      if($("#cbGrp"))$("#cbGrp").addEventListener("change",()=>{$("#cbNewW").hidden=$("#cbGrp").value!=="__new";if(!$("#cbNewW").hidden)$("#cbNew").focus();});
     }catch(err){toast("Couldn't read that file: "+(err.message||err));}};
 }
 const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"bank";
-function parseJSONBank(text){const d=JSON.parse(text);const qs=(d.questions||d).map((q,i)=>({id:q.id||`q${String(i+1).padStart(3,"0")}`,c:q.c??q.chapter??1,t:q.t||q.type||"",q:q.q||q.question,o:(q.o&&q.o.length?q.o:[q.correct,q.wrong_1,q.wrong_2,q.wrong_3].filter(Boolean)),a:q.a||q.answer||"",r:q.r||q.reference||"",e:q.e||q.explanation||""}));
+function parseJSONBank(text){const d=JSON.parse(text);
+  if(d.kind==="notes"){if(!Array.isArray(d.pages)||!d.pages.length)throw new Error("No pages found");
+    return{kind:"notes",id:d.id||slug(d.title||"notes"),title:d.title||"Study notes",subtitle:d.subtitle||"",fleet:d.fleet||"",section:d.section||"",sectionName:d.sectionName||"",sectionDesc:d.sectionDesc||"",group:d.group||"",order:d.order||null,chapters:{},passMark:0,published:d.published!==false,questions:[],pageCount:d.pages.length,pages:d.pages};}const qs=(d.questions||d).map((q,i)=>({id:q.id||`q${String(i+1).padStart(3,"0")}`,c:q.c??q.chapter??1,t:q.t||q.type||"",q:q.q||q.question,o:(q.o&&q.o.length?q.o:[q.correct,q.wrong_1,q.wrong_2,q.wrong_3].filter(Boolean)),a:q.a||q.answer||"",r:q.r||q.reference||"",e:q.e||q.explanation||""}));
   const chapters=d.chapters||Object.fromEntries([...new Set(qs.map(q=>String(q.c)))].map(k=>[k,"Chapter "+k]));
-  return{section:d.section||"",order:d.order||null,id:d.id||slug(d.title||"bank"),title:d.title||"New question bank",subtitle:d.subtitle||"",fleet:d.fleet||"",chapters,passMark:d.passMark||75,published:d.published!==false,questions:qs.filter(q=>q.q&&(q.o.length>=2||q.a))};}
+  return{section:d.section||"",group:d.group||"",order:d.order||null,id:d.id||slug(d.title||"bank"),title:d.title||"New question bank",subtitle:d.subtitle||"",fleet:d.fleet||"",chapters,passMark:d.passMark||75,published:d.published!==false,questions:qs.filter(q=>q.q&&(q.o.length>=2||q.a))};}
 function parseCSV(text){const rows=[];let row=[],f="",q=false;for(let i=0;i<text.length;i++){const c=text[i];if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++;}else q=false;}else f+=c;continue;}if(c==='"'){q=true;continue;}if(c===","){row.push(f);f="";continue;}if(c==="\n"||c==="\r"){if(c==="\r"&&text[i+1]==="\n")i++;row.push(f);rows.push(row);row=[];f="";continue;}f+=c;}if(f||row.length){row.push(f);rows.push(row);}return rows.filter(r=>r.some(x=>x.trim()));}
 function parseCSVBank(text,fname){const rows=parseCSV(text.replace(/^﻿/,""));const h=rows.shift().map(x=>x.trim().toLowerCase());const ix=k=>h.indexOf(k);
   const chapters={};const qs=rows.map((r,i)=>{const c=(r[ix("chapter")]||"1").trim();if(ix("chapter_name")>=0&&r[ix("chapter_name")])chapters[c]=r[ix("chapter_name")].trim();
-    return{id:`q${String(i+1).padStart(3,"0")}`,c,t:(r[ix("type")]||"").trim().toUpperCase(),q:(r[ix("question")]||"").trim(),o:["correct_answer","wrong_1","wrong_2","wrong_3"].map(k=>(r[ix(k)]||"").trim()).filter(Boolean),r:(r[ix("reference")]||"").trim(),e:(r[ix("explanation")]||"").trim()};}).filter(q=>q.q&&q.o.length>=2);
+    return{id:`q${String(i+1).padStart(3,"0")}`,c,t:(r[ix("type")]||"").trim().toUpperCase(),q:(r[ix("question")]||"").trim(),o:["correct_answer","wrong_1","wrong_2","wrong_3"].map(k=>(r[ix(k)]||"").trim()).filter(Boolean),a:(ix("answer")>=0?(r[ix("answer")]||"").trim():""),r:(r[ix("reference")]||"").trim(),e:(r[ix("explanation")]||"").trim()};}).map(q=>q.o.length<2?{...q,o:[],a:q.a||q.o[0]||""}:q).filter(q=>q.q&&(q.o.length>=2||q.a));
   qs.forEach(q=>{if(!chapters[q.c])chapters[q.c]="Chapter "+q.c;});const title=fname.replace(/\.csv$/i,"").replace(/[_-]+/g," ").trim();
-  return{id:slug(title),title,subtitle:"",fleet:"",chapters,passMark:75,published:true,questions:qs};}
+  const g=k=>{const row=rows.find(r=>ix(k)>=0&&(r[ix(k)]||"").trim());return row?row[ix(k)].trim():"";};
+  return{id:slug(g("topic")||title),title:g("topic")||title,subtitle:"",fleet:"",section:g("section").toLowerCase(),order:+g("number")||null,chapters,passMark:75,published:true,questions:qs};}
+
+// Topic files can carry their own section (sectionName): create it on first upload.
+async function ensureSections(list){const secs=[...(await loadSections())];let added=0;
+  list.forEach(b=>{if(b.section&&b.sectionName&&!secs.some(x=>x.id===b.section)){secs.push({id:b.section,name:b.sectionName,desc:b.sectionDesc||"",planned:[]});added++;}});
+  if(added){await D.saveSections(secs);SECTIONS=secs;}}
+// Save any topic; study notes are stored page by page.
+async function saveTopic(b,old){if(!isNotes(b)){await D.saveBank(b);return;}
+  const {pages,sectionName,sectionDesc,...meta}=b;
+  for(let k=0;k<pages.length;k++){toast(`Uploading ${b.title}: page ${k+1} of ${pages.length}…`);await D.savePage(b.id,k,pages[k]);}
+  if(old&&isNotes(old)&&(old.pageCount||0)>pages.length)await D.deletePages(b.id,old.pageCount,pages.length);
+  await D.saveBank(meta);}
+const topicSize=b=>isNotes(b)?`${b.pageCount} pages`:`${b.questions.length} questions in ${Object.keys(b.chapters).length} chapters`;
 
 /* ---------- dialog helpers ---------- */
 function openDlg(title,body,buttons,wide){const d=$("#dlg");$("#dlgT").textContent=title;$("#dlgB").innerHTML=body;d.classList.toggle("wide",!!wide);
