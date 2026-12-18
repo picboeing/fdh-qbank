@@ -855,7 +855,7 @@ async function viewDash(v){
 }
 
 async function viewStudents(v){
-  v.innerHTML=`<div class="spin" style="margin:80px auto"></div>`;const all=await loadAll();const st=all.users.filter(u=>u.role!=="admin").sort((a,b)=>a.name.localeCompare(b.name));
+  v.innerHTML=`<div class="spin" style="margin:80px auto"></div>`;const all=await loadAll();await syncFolders(all.banks,all.users);const st=all.users.filter(u=>u.role!=="admin").sort((a,b)=>a.name.localeCompare(b.name));
   v.innerHTML=`<div class="kick">Instructor</div><h1 class="pg">Students</h1><p class="sub">Create logins, pause or end access any time, and see each student's progress.</p>
    <div class="row" style="margin-bottom:14px"><input type="text" id="sq" placeholder="Search name, email or batch…" style="max-width:320px"><select id="sf" style="width:auto"><option value="all">All</option><option value="ok">With access</option><option value="off">Paused / expired</option></select><span class="grow"></span><button class="btn pri" id="addS">+ Add student</button></div>
    <div class="panel"><div class="tw"><table class="t"><thead><tr><th>Student</th><th>Batch</th><th>Status</th><th>Access until</th><th class="n">First try</th><th>Last active</th><th></th></tr></thead><tbody id="sb"></tbody></table></div></div>`;
@@ -876,12 +876,22 @@ function topicPickerHTML(groups,sel){const lim=Array.isArray(sel);
   return `<div class="kick" style="margin-top:4px">Topic access</div>
   <div class="row" style="gap:18px"><label class="chk"><input type="radio" name="tpMode" value="all" ${lim?"":"checked"}> All topics <span class="muted" style="font-size:12.5px">(includes topics you add later)</span></label><label class="chk"><input type="radio" name="tpMode" value="sel" ${lim?"checked":""}> Only selected topics</label></div>
   <div id="tpBox" class="tpbox" ${lim?"":"hidden"}>${groups.map(g=>`<div class="tpsec"><div class="row" style="justify-content:space-between"><b>${esc(g.sc.name)}</b><span><button type="button" class="btn sm" data-tpall="${esc(g.sc.id)}">All</button> <button type="button" class="btn sm" data-tpnone="${esc(g.sc.id)}">None</button></span></div>
-    <div class="tpgrid">${g.banks.map(b=>`<label class="chk"><input type="checkbox" data-tp="${esc(b.id)}" data-tpsec="${esc(g.sc.id)}" ${lim&&sel.includes(b.id)?"checked":""}> ${b.order?`<span class="muted">${b.order}.</span> `:""}${esc(b.title)}</label>`).join("")}</div></div>`).join("")||'<div class="muted">No topics uploaded yet.</div>'}</div>`;}
+    <div class="tpgrid">${folderList(g).map(f=>{const ids=f.banks.map(b=>b.id),on=lim&&ids.some(id=>sel.includes(id));
+      return `<label class="chk"><input type="checkbox" data-tp="${esc(ids.join(","))}" data-tpsec="${esc(g.sc.id)}" ${on?"checked":""}> ${f.n&&f.n<99?`<span class="muted">${f.n}.</span> `:""}${f.banks.length>1?`📂 ${esc(f.name)} <span class="muted" style="font-size:12.5px">(${f.banks.length} files)</span>`:esc(f.name)}</label>`;}).join("")}</div></div>`).join("")||'<div class="muted">No topics uploaded yet.</div>'}</div>`;}
 function wireTopicPicker(){$$('input[name=tpMode]').forEach(r=>r.onchange=()=>{$("#tpBox").hidden=$('input[name=tpMode]:checked').value!=="sel";});
   $$("[data-tpall]").forEach(b=>b.onclick=()=>$$(`[data-tpsec="${b.dataset.tpall}"]`).forEach(c=>c.checked=true));
   $$("[data-tpnone]").forEach(b=>b.onclick=()=>$$(`[data-tpsec="${b.dataset.tpnone}"]`).forEach(c=>c.checked=false));}
-function readTopicPicker(){const m=$('input[name=tpMode]:checked');if(!m||m.value!=="sel")return null;return $$("[data-tp]").filter(c=>c.checked).map(c=>c.dataset.tp);}
-function topicsChip(u,banks){if(!Array.isArray(u.topics))return "";const n=u.topics.filter(id=>!banks||banks.some(b=>b.id===id)).length;return ` <span class="chip sand" title="Only selected topics">${n} topic${n===1?"":"s"}</span>`;}
+function readTopicPicker(){const m=$('input[name=tpMode]:checked');if(!m||m.value!=="sel")return null;return [...new Set($$("[data-tp]").filter(c=>c.checked).flatMap(c=>c.dataset.tp.split(",")))];}
+// Folders in a section: topics sharing a group name count as one unit for access.
+function folderList(g){const m=new Map();g.banks.forEach(b=>{const k=grpKey(b);if(!m.has(k))m.set(k,[]);m.get(k).push(b);});
+  return [...m.values()].map(list=>{const lead=list.find(b=>!b.group)||list[0];return{name:lead.group||lead.title,banks:list,n:Math.min(...list.map(b=>b.order||99))};}).sort((a,b)=>a.n-b.n||a.name.localeCompare(b.name));}
+// Keep folder access whole: a student with any file of a folder gets every file in it (also files added later).
+async function syncFolders(banks,users){try{banks=banks||await D.listBanks();users=users||await D.listUsers();const secs=SECTIONS||await loadSections();
+  const folders=groupBanks(banks,secs).flatMap(g=>folderList(g)).filter(f=>f.banks.length>1).map(f=>f.banks.map(b=>b.id));
+  for(const u of users){if(u.role==="admin"||!Array.isArray(u.topics))continue;const add=[];
+    folders.forEach(ids=>{if(ids.some(id=>u.topics.includes(id)))ids.forEach(id=>{if(!u.topics.includes(id)&&!add.includes(id))add.push(id);});});
+    if(add.length){const topics=[...u.topics,...add];await D.updateUser(u.uid,{topics});u.topics=topics;}}}catch(e){console.warn("folder sync",e);}}
+function topicsChip(u,banks){if(!Array.isArray(u.topics))return "";const mine=(banks||[]).filter(b=>u.topics.includes(b.id));const n=banks?new Set(mine.map(b=>(b.section||"")+"|"+grpKey(b))).size:u.topics.length;return ` <span class="chip sand" title="Only selected topics">${n} topic${n===1?"":"s"}</span>`;}
 
 async function addStudentDlg(){
   const pw=genPw();const groups=await topicCatalog();
@@ -954,7 +964,7 @@ async function viewBanks(v){
     if(x.value==="__new"){const nm=(prompt("Folder name (e.g. LVO Procedures):","")||"").trim();if(!nm){x.value=b.group||"";return;}b.group=nm;}else b.group=x.value;
     if(b.group===b.title)b.group="";
     if(b.group){const lead=banks.find(y=>y.id!==b.id&&y.section===b.section&&(y.group||y.title).toLowerCase()===b.group.toLowerCase());if(lead&&lead.order&&!b.order)b.order=lead.order;}
-    await D.saveBank(b);toast(b.group?`Now inside “${b.group}”`:"Shown as its own tile");viewBanks(v);});
+    await D.saveBank(b);await syncFolders();toast(b.group?`Now inside “${b.group}”`:"Shown as its own tile");viewBanks(v);});
   $$("[data-ord]").forEach(x=>x.onchange=async()=>{const b=banks.find(y=>y.id===x.dataset.ord);b.order=+x.value||null;await D.saveBank(b);toast("Number saved");});
   const seed=$("#seed");if(seed)seed.onclick=async()=>{await D.saveBank(SAMPLE_BANK);toast("Sample topic added");viewBanks(v);};
   const rd=$("#rdemo");if(rd)rd.onclick=()=>confirmBox("Reset demo data?","All demo students, answers and banks go back to the start.","Reset",()=>D.resetDemo());
@@ -967,7 +977,7 @@ async function viewBanks(v){
   $("#upB").onchange=async e=>{const fs=[...e.target.files];const f=fs[0];if(!f)return;e.target.value="";
     if(fs.length>1){try{const list=[];for(const x of fs){const t=await x.text();const bk=x.name.toLowerCase().endsWith(".json")?parseJSONBank(t):parseCSVBank(t,x.name);if(bk.questions.length||isNotes(bk))list.push(bk);}
         if(!list.length)throw new Error("No questions found");const secName=id=>(secs.find(sc=>sc.id===id)||{name:"Other topics"}).name;
-        confirmBox(`Add ${list.length} topics?`,`${list.map(topicSize).join(" · ")}. ${list.filter(x=>banks.some(y=>y.id===x.id)).length?"Topics with the same name will be replaced. ":""}`,"Add all",async()=>{await ensureSections(list);for(const x of list){await saveTopic(x,banks.find(y=>y.id===x.id));}toast(`${list.length} topics added`);viewBanks(v);},
+        confirmBox(`Add ${list.length} topics?`,`${list.map(topicSize).join(" · ")}. ${list.filter(x=>banks.some(y=>y.id===x.id)).length?"Topics with the same name will be replaced. ":""}`,"Add all",async()=>{await ensureSections(list);for(const x of list){await saveTopic(x,banks.find(y=>y.id===x.id));}await syncFolders();toast(`${list.length} topics added`);viewBanks(v);},
           `<div style="max-height:260px;overflow:auto;font-size:14px">${list.map(x=>`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line2)"><span class="chip">${esc(secName(x.section))}${x.order?" · "+x.order:""}</span><b>${esc(x.title)}</b><span class="muted">${isNotes(x)?x.pageCount+" pages":x.questions.length+" q"}</span></div>`).join("")}</div>`);
       }catch(err){toast("Couldn't read those files: "+(err.message||err));}return;}
     try{const text=await f.text();const b=f.name.toLowerCase().endsWith(".json")?parseJSONBank(text):parseCSVBank(text,f.name);
@@ -975,7 +985,7 @@ async function viewBanks(v){
       const ex=banks.find(x=>x.id===b.id);
       if(b.sectionName)await ensureSections([b]);
       let keep=false;
-      confirmBox(`Add “${b.title}”?`,`${topicSize(b)}.${ex?" A topic with this name exists and will be replaced.":""}`,ex?"Replace topic":"Add topic",async()=>{await saveTopic(b,keep?null:ex);toast("Topic added");viewBanks(v);},`<label class="f">Topic name<input type="text" id="cbTitle" value="${esc(b.title)}"></label><div class="g2"><label class="f">Section<select id="cbSec">${secOpts(b.section||(ex&&ex.section))}</select></label><label class="f">No. in section<input type="number" id="cbOrd" min="1" max="99" value="${b.order||(ex&&ex.order)||""}"></label></div>${ex?`<label class="chk" style="margin:2px 0 4px"><input type="checkbox" id="cbKeep"> Keep both — add this as a new file instead of replacing</label>`:""}<label class="f">Show as<select id="cbGrp">${grpOpts(b.section||(ex&&ex.section),b.group||(ex&&ex.group),b.id)}</select></label><label class="f" id="cbNewW" hidden>New folder name<input type="text" id="cbNew" placeholder="e.g. LVO Procedures"></label><div class="muted" style="font-size:13px;margin-top:-4px">Choose “Inside …” to put this file inside another topic of this section, or “+ New folder…” to start a folder. Students tap the folder and see every file in it.</div>`,()=>{const t=$("#cbTitle");if(t&&t.value.trim()){b.title=t.value.trim();}if($("#cbKeep")&&$("#cbKeep").checked){let n=2;while(banks.some(y=>y.id===b.id+"-"+n))n++;b.id=b.id+"-"+n;keep=true;}b.section=$("#cbSec").value;b.group=$("#cbGrp").value==="__new"?($("#cbNew").value||"").trim():$("#cbGrp").value;b.order=+$("#cbOrd").value||null;
+      confirmBox(`Add “${b.title}”?`,`${topicSize(b)}.${ex?" A topic with this name exists and will be replaced.":""}`,ex?"Replace topic":"Add topic",async()=>{await saveTopic(b,keep?null:ex);await syncFolders();toast("Topic added");viewBanks(v);},`<label class="f">Topic name<input type="text" id="cbTitle" value="${esc(b.title)}"></label><div class="g2"><label class="f">Section<select id="cbSec">${secOpts(b.section||(ex&&ex.section))}</select></label><label class="f">No. in section<input type="number" id="cbOrd" min="1" max="99" value="${b.order||(ex&&ex.order)||""}"></label></div>${ex?`<label class="chk" style="margin:2px 0 4px"><input type="checkbox" id="cbKeep"> Keep both — add this as a new file instead of replacing</label>`:""}<label class="f">Show as<select id="cbGrp">${grpOpts(b.section||(ex&&ex.section),b.group||(ex&&ex.group),b.id)}</select></label><label class="f" id="cbNewW" hidden>New folder name<input type="text" id="cbNew" placeholder="e.g. LVO Procedures"></label><div class="muted" style="font-size:13px;margin-top:-4px">Choose “Inside …” to put this file inside another topic of this section, or “+ New folder…” to start a folder. Students tap the folder and see every file in it.</div>`,()=>{const t=$("#cbTitle");if(t&&t.value.trim()){b.title=t.value.trim();}if($("#cbKeep")&&$("#cbKeep").checked){let n=2;while(banks.some(y=>y.id===b.id+"-"+n))n++;b.id=b.id+"-"+n;keep=true;}b.section=$("#cbSec").value;b.group=$("#cbGrp").value==="__new"?($("#cbNew").value||"").trim():$("#cbGrp").value;b.order=+$("#cbOrd").value||null;
         if(b.group&&!b.order){const lead=banks.find(y=>y.section===b.section&&(y.group||y.title).toLowerCase()===b.group.toLowerCase());if(lead)b.order=lead.order||null;}});
       if($("#cbSec"))$("#cbSec").addEventListener("change",()=>{$("#cbGrp").innerHTML=grpOpts($("#cbSec").value,"",b.id);$("#cbNewW").hidden=true;});
       if($("#cbGrp"))$("#cbGrp").addEventListener("change",()=>{$("#cbNewW").hidden=$("#cbGrp").value!=="__new";if(!$("#cbNewW").hidden)$("#cbNew").focus();});
