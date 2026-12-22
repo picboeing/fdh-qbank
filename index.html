@@ -726,6 +726,27 @@ async function viewBank(v,id){
   $("#reset").onclick=()=>confirmBox("Reset and start again?","All your answers for this topic will be cleared and you start again from question 1.","Reset & start again",async()=>{await D.deleteProgress(ME.uid,id);toast("Reset done — start again from question 1");go("bank",id);});
 }
 
+/* ---------- download / print (instructor, or students given the permission) ---------- */
+const canGet=()=>!!ME&&(isAdmin()||ME.canDownload===true);
+async function allPages(b,label){const n=b.pageCount||0,out=new Array(n);let done=0,next=0;
+  const w=async()=>{while(next<n){const k=next++;out[k]=await D.getPage(b.id,k);done++;toast(`${label}: ${done} of ${n}…`);}};
+  await Promise.all(Array.from({length:Math.min(4,n)},w));return out;}
+const safeName=t=>String(t||"file").replace(/[^\w\s.-]+/g," ").replace(/\s+/g," ").trim()||"file";
+async function downloadNotesPDF(b){
+  const L=await import("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.esm.min.js");
+  const pages=await allPages(b,"Preparing PDF");const doc=await L.PDFDocument.create();doc.setTitle(b.title);doc.setCreator("FDH Question Bank");
+  for(const p of pages){const bytes=Uint8Array.from(atob(p.img.split(",")[1]),c=>c.charCodeAt(0));
+    const im=p.img.startsWith("data:image/png")?await doc.embedPng(bytes):await doc.embedJpg(bytes);
+    const W=p.w||im.width,H=p.h||im.height,sc=842/Math.max(W,H);
+    const pg=doc.addPage([W*sc,H*sc]);pg.drawImage(im,{x:0,y:0,width:W*sc,height:H*sc});}
+  const blob=new Blob([await doc.save()],{type:"application/pdf"});dl(safeName(b.title)+".pdf",blob);toast("PDF downloaded ✓");}
+async function printNotes(b){
+  const pages=await allPages(b,"Preparing to print");const land=pages.filter(p=>(p.w||1)>=(p.h||1)).length>=pages.length/2;
+  const fr=document.createElement("iframe");fr.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0;";document.body.appendChild(fr);
+  const d=fr.contentDocument;d.open();d.write(`<!doctype html><html><head><title>${esc(b.title)}</title><style>@page{size:A4 ${land?"landscape":"portrait"};margin:8mm}html,body{margin:0}div{page-break-after:always;break-after:page;display:flex;align-items:center;justify-content:center;height:calc(100vh - 2px)}div:last-child{page-break-after:auto;break-after:auto}img{max-width:100%;max-height:100%;object-fit:contain}</style></head><body>${pages.map(p=>`<div><img src="${p.img}"></div>`).join("")}</body></html>`);d.close();
+  await Promise.all([...d.images].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r;})));
+  toast("Opening print…");fr.contentWindow.focus();fr.contentWindow.print();setTimeout(()=>fr.remove(),60000);}
+
 /* ---------- study notes viewer (slides / pages) ---------- */
 async function viewNotes(v,b,prog,sc,many,gname){
   const n=b.pageCount||0;let i=Math.min(Math.max(prog.page||0,0),Math.max(n-1,0));if(n>1&&i>=n-1)i=0;const UN=b.unit==="slides"?"slide":"page";let seen=prog.seen||0,saveT=null,tok=0;
@@ -733,7 +754,7 @@ async function viewNotes(v,b,prog,sc,many,gname){
    <div class="nv" id="nv">
     ${gname?`<div class="row" style="margin:2px 0 6px"><button class="btn sm" id="backGrp">‹ All ${esc(gname)} files</button></div>`:""}
     <div class="nvhead"><div class="nvt"><b>${esc(b.title)}</b>${b.subtitle?`<span class="muted">${esc(b.subtitle)}</span>`:""}</div>
-     <div class="row nvtools"><span class="chip" id="nvCnt"></span><button class="btn sm" id="nvRestart" title="Go back to the first ${b.unit==="slides"?"slide":"page"}">Reset &amp; start again</button><button class="btn sm" id="nvGrid">▦ ${b.unit==="slides"?"Slides":"Pages"}</button><button class="btn sm" id="nvFull">⛶ Full screen</button></div></div>
+     <div class="row nvtools"><span class="chip" id="nvCnt"></span>${canGet()?`<button class="btn sm" id="nvDl" title="Download this file as a PDF">⬇ Download</button><button class="btn sm" id="nvPrint" title="Print this file">🖨 Print</button>`:""}<button class="btn sm" id="nvRestart" title="Go back to the first ${b.unit==="slides"?"slide":"page"}">Reset &amp; start again</button><button class="btn sm" id="nvGrid">▦ ${b.unit==="slides"?"Slides":"Pages"}</button><button class="btn sm" id="nvFull">⛶ Full screen</button></div></div>
     <div class="nvstage" id="nvStage"><button class="nvzone l" id="nvL" aria-label="Previous page"></button><img id="nvImg" alt="" draggable="false"><div class="spin" id="nvSpin"></div><button class="nvzone r" id="nvR" aria-label="Next page"></button><button class="nvx" id="nvX" aria-label="Exit full screen">✕</button><div class="nvwm">${esc(ME.name||"")} · ${esc(ME.email||"")}</div></div>
     <div class="nvbar"><button class="btn" id="nvPrev">‹ Previous</button><div class="bar peach grow"><i id="nvProg"></i></div><button class="btn pri" id="nvNext">Next ›</button></div>
     <div class="nvgrid" id="nvGridBox" hidden>${Array.from({length:n},(_,k)=>`<button data-pg="${k}">${k+1}</button>`).join("")}</div>
@@ -752,6 +773,8 @@ async function viewNotes(v,b,prog,sc,many,gname){
     if(!stage.classList.contains("full"))stage.scrollTop=0;}
   const next=()=>{if(i<n-1)show(i+1);else{toast(`Finished ✓ — back to ${UN} 1`);show(0);}},prev=()=>{if(i>0)show(i-1);};
   $("#nvNext").onclick=next;$("#nvPrev").onclick=prev;$("#nvL").onclick=prev;$("#nvR").onclick=next;
+  if($("#nvDl"))$("#nvDl").onclick=async e=>{const btn=e.currentTarget;btn.disabled=true;try{await downloadNotesPDF(b);}catch(err){console.error(err);toast("Couldn't make the PDF — "+(err.message||err));}finally{btn.disabled=false;}};
+  if($("#nvPrint"))$("#nvPrint").onclick=async e=>{const btn=e.currentTarget;btn.disabled=true;try{await printNotes(b);}catch(err){console.error(err);toast("Couldn't print — "+(err.message||err));}finally{btn.disabled=false;}};
   $("#nvRestart").onclick=()=>{seen=0;show(0);toast(`Starting again from ${UN} 1`);};
   $("#nvGrid").onclick=()=>{$("#nvGridBox").hidden=!$("#nvGridBox").hidden;};
   $$("#nvGridBox button").forEach(x=>x.onclick=()=>{show(+x.dataset.pg);$("#nvGridBox").hidden=true;window.scrollTo({top:0,behavior:"smooth"});});
@@ -924,7 +947,7 @@ async function studentDlg(u,all){
   const untilVal=u.accessUntil?new Date(u.accessUntil).toISOString().slice(0,10):"";
   openDlg(u.name,`<div class="row">${statusChip(u)}<span class="muted">${esc(u.email)}</span>${u.phone?`<span class="muted">· ${esc(u.phone)}</span>`:""}<span class="muted">· last active ${ago(u.lastSeen)}</span></div>
    <div class="g2"><label class="f">Batch<input type="text" id="sdBatch" value="${esc(u.batch||"")}"></label><label class="f">Access until<input type="date" id="sdUntil" value="${untilVal}"></label></div>
-   <label class="chk"><input type="checkbox" id="sdActive" ${u.active!==false?"checked":""}> Access switched on</label>
+   <label class="chk"><input type="checkbox" id="sdActive" ${u.active!==false?"checked":""}> Access switched on</label><label class="chk"><input type="checkbox" id="sdDl" ${u.canDownload===true?"checked":""}> Can download &amp; print PDF files (give this to instructors)</label>
    ${topicPickerHTML(groups,Array.isArray(u.topics)?u.topics:null)}<div id="sdErr" class="chip red" hidden style="padding:8px 12px;white-space:normal"></div>
    ${all.banks.map(b=>{const s=statsFor(b,ps.find(p=>p.bankId===b.id));if(s.notes)return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.unit==="slides"?"🎞️":"📖"} viewed ${s.seen}/${s.pages} ${s.unit||"pages"}</div>`;return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.done}/${s.total} answered · first try ${s.done?s.firstPct+"%":"—"}</div>
      ${Object.entries(b.chapters||{}).map(([k,n])=>{const c=s.ch[k];const p=c&&c.done?pct(c.first,c.done):null;return `<div class="row" style="gap:8px"><span style="width:52%;font-size:13.5px">${esc(k)} · ${esc(n)}</span><div class="bar grow"><i style="width:${c?pct(c.done,c.n):0}%;background:var(--navy-t)"></i></div><span class="heat" style="${heatColor(p)}">${p===null?"—":p+"%"}</span></div>`;}).join("")}`;}).join("")}
@@ -932,7 +955,7 @@ async function studentDlg(u,all){
    [["🗑 Delete student","danger",async()=>{confirmBox(`Delete ${u.name}?`,`${u.name} (${u.email}) will be removed from your list and can no longer sign in. Their answers and progress are deleted too. This cannot be undone.`,"Delete student",async()=>{try{await D.deleteUser(u.uid);}catch(e){throw new Error(errMsg(e));}toast(u.name+" deleted");go(ROUTE);});return false;}],
     ["Send password reset","",async()=>{try{await D.resetPassword(u.email);toast(D.live?"Reset email sent to "+u.email:"Demo: no email sent");}catch(e){toast(errMsg(e));}return false;}],
     ["Save","pri",async()=>{const until=$("#sdUntil").value;const topics=readTopicPicker();if(topics&&!topics.length){$("#sdErr").textContent="Tick at least one topic, or choose “All topics”.";$("#sdErr").hidden=false;return false;}
-      const patch={batch:$("#sdBatch").value.trim(),active:$("#sdActive").checked,accessUntil:until?new Date(until+"T23:59:59").getTime():null,topics};
+      const patch={batch:$("#sdBatch").value.trim(),active:$("#sdActive").checked,canDownload:$("#sdDl").checked,accessUntil:until?new Date(until+"T23:59:59").getTime():null,topics};
       try{await D.updateUser(u.uid,patch);toast("Saved");go(ROUTE);}catch(e){toast("Couldn't save — "+errMsg(e));return false;}}]],true);
   wireTopicPicker();
 }
