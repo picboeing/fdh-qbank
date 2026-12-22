@@ -609,7 +609,7 @@ $("#ftTerms").onclick=e=>{e.preventDefault();if(ROUTE==="gate")return;go("terms"
    4) STUDENT VIEWS
    ===================================================================== */
 function statsFor(bank,prog){
-  if(bank.kind==="notes"){const n=bank.pageCount||0,seen=Math.min(prog&&prog.seen||0,n);return{total:0,done:0,first:0,last:0,firstPct:0,mastery:0,ch:{},notes:true,pages:n,seen,page:prog&&prog.page||0};}
+  if(bank.kind==="notes"){const n=bank.pageCount||0,seen=Math.min(prog&&prog.seen||0,n);return{total:0,done:0,first:0,last:0,firstPct:0,mastery:0,ch:{},notes:true,unit:bank.unit||"pages",pages:n,seen,page:prog&&prog.page||0};}
   const ans=prog?prog.ans||{}:{},qs=bank.questions||[];let done=0,first=0,last=0;const ch={};
   Object.keys(bank.chapters||{}).forEach(k=>ch[k]={n:0,done:0,first:0,last:0});
   qs.forEach(q=>{const k=String(q.c);ch[k]=ch[k]||{n:0,done:0,first:0,last:0};ch[k].n++;const a=ans[q.id];if(a){done++;ch[k].done++;if(a.first){first++;ch[k].first++;}if(a.last){last++;ch[k].last++;}}});
@@ -619,7 +619,7 @@ async function loadBanks(){BANKS=(await D.listBanks()).map(b=>{if(!b.section&&b.
 function ring(p,col){const r=24,c=2*Math.PI*r;return `<div class="ring"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--line2)" stroke-width="6"/><circle cx="28" cy="28" r="${r}" fill="none" stroke="${col||"var(--sage)"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p/100)}"/></svg><b>${p}%</b></div>`;}
 
 const isNotes=b=>b&&b.kind==="notes";
-function tileMeta(s){return s.notes?`<div class="bar"><i style="width:${pct(s.seen,s.pages)}%"></i></div><span class="m"><span>📖 ${s.pages} pages</span><span>${s.seen?(s.seen>=s.pages?"Read ✓":`Read ${s.seen}/${s.pages}`):"Not opened"}</span></span>`
+function tileMeta(s){return s.notes?`<div class="bar"><i style="width:${pct(s.seen,s.pages)}%"></i></div><span class="m"><span>${s.unit==="slides"?"🎞️":"📖"} ${s.pages} ${s.unit||"pages"}</span><span>${s.seen?(s.seen>=s.pages?"Read ✓":`Read ${s.seen}/${s.pages}`):"Not opened"}</span></span>`
   :`<div class="bar"><i style="width:${pct(s.done,s.total)}%"></i></div><span class="m"><span>${s.done}/${s.total} answered</span><span>${s.done?"First try "+s.firstPct+"%":"Not started"}</span></span>`;}
 function navBar(crumbs){return `<div class="navbar"><button class="nb back" data-nav="back">← Back</button><button class="nb" data-nav="home">⌂ Home</button><button class="nb" data-nav="all">☰ Topics</button>${crumbs?`<div class="crumb">${crumbs}</div>`:""}</div>`;}
 function wireNav(){$$("[data-nav]").forEach(b=>b.onclick=()=>{const k=b.dataset.nav;if(k==="back")goBack();else go(k);});}
@@ -730,7 +730,7 @@ async function viewNotes(v,b,prog,sc,many,gname){
    <div class="nv" id="nv">
     ${gname?`<div class="row" style="margin:2px 0 6px"><button class="btn sm" id="backGrp">‹ All ${esc(gname)} files</button></div>`:""}
     <div class="nvhead"><div class="nvt"><b>${esc(b.title)}</b>${b.subtitle?`<span class="muted">${esc(b.subtitle)}</span>`:""}</div>
-     <div class="row nvtools"><span class="chip" id="nvCnt"></span><button class="btn sm" id="nvGrid">▦ Pages</button><button class="btn sm" id="nvFull">⛶ Full screen</button></div></div>
+     <div class="row nvtools"><span class="chip" id="nvCnt"></span><button class="btn sm" id="nvGrid">▦ ${b.unit==="slides"?"Slides":"Pages"}</button><button class="btn sm" id="nvFull">⛶ Full screen</button></div></div>
     <div class="nvstage" id="nvStage"><button class="nvzone l" id="nvL" aria-label="Previous page"></button><img id="nvImg" alt="" draggable="false"><div class="spin" id="nvSpin"></div><button class="nvzone r" id="nvR" aria-label="Next page"></button><button class="nvx" id="nvX" aria-label="Exit full screen">✕</button><div class="nvwm">${esc(ME.name||"")} · ${esc(ME.email||"")}</div></div>
     <div class="nvbar"><button class="btn" id="nvPrev">‹ Previous</button><div class="bar peach grow"><i id="nvProg"></i></div><button class="btn pri" id="nvNext">Next ›</button></div>
     <div class="nvgrid" id="nvGridBox" hidden>${Array.from({length:n},(_,k)=>`<button data-pg="${k}">${k+1}</button>`).join("")}</div>
@@ -922,7 +922,7 @@ async function studentDlg(u,all){
    <div class="g2"><label class="f">Batch<input type="text" id="sdBatch" value="${esc(u.batch||"")}"></label><label class="f">Access until<input type="date" id="sdUntil" value="${untilVal}"></label></div>
    <label class="chk"><input type="checkbox" id="sdActive" ${u.active!==false?"checked":""}> Access switched on</label>
    ${topicPickerHTML(groups,Array.isArray(u.topics)?u.topics:null)}<div id="sdErr" class="chip red" hidden style="padding:8px 12px;white-space:normal"></div>
-   ${all.banks.map(b=>{const s=statsFor(b,ps.find(p=>p.bankId===b.id));if(s.notes)return `<div class="kick" style="margin-top:6px">${esc(b.title)} · 📖 read ${s.seen}/${s.pages} pages</div>`;return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.done}/${s.total} answered · first try ${s.done?s.firstPct+"%":"—"}</div>
+   ${all.banks.map(b=>{const s=statsFor(b,ps.find(p=>p.bankId===b.id));if(s.notes)return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.unit==="slides"?"🎞️":"📖"} viewed ${s.seen}/${s.pages} ${s.unit||"pages"}</div>`;return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.done}/${s.total} answered · first try ${s.done?s.firstPct+"%":"—"}</div>
      ${Object.entries(b.chapters||{}).map(([k,n])=>{const c=s.ch[k];const p=c&&c.done?pct(c.first,c.done):null;return `<div class="row" style="gap:8px"><span style="width:52%;font-size:13.5px">${esc(k)} · ${esc(n)}</span><div class="bar grow"><i style="width:${c?pct(c.done,c.n):0}%;background:var(--navy-t)"></i></div><span class="heat" style="${heatColor(p)}">${p===null?"—":p+"%"}</span></div>`;}).join("")}`;}).join("")}
    <div class="kick" style="margin-top:6px">Terms of use &amp; privacy</div><div>${u.accepted?`<span class="chip sage">✓ Accepted version ${esc(u.accepted.v)}</span> <span class="muted">last on ${fmtDateTime(u.accepted.at)} · first on ${fmtDateTime(u.accepted.first||u.accepted.at)} · ${u.accepted.n||1} time${(u.accepted.n||1)>1?"s":""}</span>`:'<span class="chip sand">Not accepted yet</span> <span class="muted">— asked every time they sign in</span>'}</div>`,
    [["Send password reset","",async()=>{try{await D.resetPassword(u.email);toast(D.live?"Reset email sent to "+u.email:"Demo: no email sent");}catch(e){toast(errMsg(e));}return false;}],
@@ -946,8 +946,8 @@ async function viewBanks(v){
       <div style="display:flex;flex-direction:column;gap:6px"><input type="text" class="sn" value="${esc(sc.name)}" aria-label="Section name"><input type="text" class="sd" value="${esc(sc.desc||"")}" placeholder="Short description" aria-label="Description"></div>
       <textarea class="sp" placeholder="Coming soon topics (optional)" aria-label="Coming soon topics">${esc((sc.planned||[]).join("\n"))}</textarea>
       <div class="row" style="flex-wrap:nowrap"><button class="btn sm" data-up="${i}" ${i?"":"disabled"} aria-label="Move up">↑</button><button class="btn sm" data-dn="${i}" ${i<secs.length-1?"":"disabled"} aria-label="Move down">↓</button><button class="btn sm danger" data-rm="${i}" aria-label="Remove section">✕</button></div></div>`).join("")}</div></div>
-   <div class="row" style="margin-bottom:16px"><label class="btn pri" style="cursor:pointer">⇪ Upload topics (pick one or many)<input type="file" id="upB" accept=".json,application/json" multiple hidden></label>${banks.some(b=>b.id===SAMPLE_BANK.id)||!SAMPLE_BANK.questions.length?"":`<button class="btn nav" id="seed">Add sample: ${esc(SAMPLE_BANK.title)}</button>`}${!D.live?'<span class="grow"></span><button class="btn sm danger" id="rdemo">Reset demo data</button>':""}</div>
-   <div class="banks">${banks.map(b=>`<div class="bank" style="border-left-color:${b.published===false?"var(--line)":"var(--sage)"}"><div class="row">${b.published===false?'<span class="chip red">Hidden</span>':'<span class="chip sage">Visible to students</span>'}<span class="chip sand">${isNotes(b)?"📖 "+b.pageCount+" pages · study notes":b.questions.length+" questions"}</span></div>
+   <div class="row" style="margin-bottom:16px"><label class="btn pri" style="cursor:pointer">⇪ Upload topics or slides (JSON / PDF)<input type="file" id="upB" accept=".json,application/json,.pdf,application/pdf,.pptx,.ppt" multiple hidden></label>${banks.some(b=>b.id===SAMPLE_BANK.id)||!SAMPLE_BANK.questions.length?"":`<button class="btn nav" id="seed">Add sample: ${esc(SAMPLE_BANK.title)}</button>`}${!D.live?'<span class="grow"></span><button class="btn sm danger" id="rdemo">Reset demo data</button>':""}</div>
+   <div class="banks">${banks.map(b=>`<div class="bank" style="border-left-color:${b.published===false?"var(--line)":"var(--sage)"}"><div class="row">${b.published===false?'<span class="chip red">Hidden</span>':'<span class="chip sage">Visible to students</span>'}<span class="chip sand">${isNotes(b)?(b.unit==="slides"?"🎞️ "+b.pageCount+" slides · presentation":"📖 "+b.pageCount+" pages · study notes"):b.questions.length+" questions"}</span></div>
      <h3>${esc(b.title)}</h3><div class="muted" style="font-size:13.5px">${Object.entries(b.chapters||{}).map(([k,n])=>`${esc(k)}. ${esc(n)}`).join(" · ")}</div>
      <div class="row"><label class="f" style="flex:1">Section<select data-sec="${esc(b.id)}">${secOpts(b.section)}</select></label><label class="f" style="width:90px">No.<input type="number" min="1" max="99" value="${b.order||""}" data-ord="${esc(b.id)}" placeholder="—"></label></div>
      <div class="row"><label class="f" style="flex:1">Show as<select data-grpsel="${esc(b.id)}">${grpOpts(b.section,b.group,b.id)}</select></label></div>
@@ -975,12 +975,12 @@ async function viewBanks(v){
   $$("[data-prev]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.prev);
     openDlg(b.title,b.questions.map((q,i)=>`<div style="border-bottom:1px solid var(--line2);padding-bottom:10px"><div class="row"><span class="chip sand">Q${i+1}</span><span class="chip">Ch ${esc(q.c)}</span><span class="chip peach">${esc(TYPES[q.t]||q.t||"")}</span></div><div style="font-weight:700;margin:6px 0">${esc(q.q)}</div>${isOpen(q)?`<div style="color:var(--sage);font-weight:700">✓ ${esc(q.a||"")}</div>`:`<div style="color:var(--sage);font-weight:700">✓ ${esc(q.o[0])}</div>${q.o.slice(1).map(o=>`<div class="muted">✗ ${esc(o)}</div>`).join("")}`}<div class="muted" style="font-size:13px;margin-top:4px">${esc(q.e)} — <i>${esc(q.r)}</i></div></div>`).join(""),[["Close","pri",()=>{}]],true);});
   $("#upB").onchange=async e=>{const fs=[...e.target.files];const f=fs[0];if(!f)return;e.target.value="";
-    if(fs.length>1){try{const list=[];for(const x of fs){const t=await x.text();const bk=x.name.toLowerCase().endsWith(".json")?parseJSONBank(t):parseCSVBank(t,x.name);if(bk.questions.length||isNotes(bk))list.push(bk);}
+    if(fs.length>1){try{const list=[];for(const x of fs){const bk=await readTopicFile(x);if(bk.questions.length||isNotes(bk))list.push(bk);}
         if(!list.length)throw new Error("No questions found");const secName=id=>(secs.find(sc=>sc.id===id)||{name:"Other topics"}).name;
         confirmBox(`Add ${list.length} topics?`,`${list.map(topicSize).join(" · ")}. ${list.filter(x=>banks.some(y=>y.id===x.id)).length?"Topics with the same name will be replaced. ":""}`,"Add all",async()=>{await ensureSections(list);for(const x of list){await saveTopic(x,banks.find(y=>y.id===x.id));}await syncFolders();toast(`${list.length} topics added`);viewBanks(v);},
-          `<div style="max-height:260px;overflow:auto;font-size:14px">${list.map(x=>`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line2)"><span class="chip">${esc(secName(x.section))}${x.order?" · "+x.order:""}</span><b>${esc(x.title)}</b><span class="muted">${isNotes(x)?x.pageCount+" pages":x.questions.length+" q"}</span></div>`).join("")}</div>`);
+          `<div style="max-height:260px;overflow:auto;font-size:14px">${list.map(x=>`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line2)"><span class="chip">${esc(secName(x.section))}${x.order?" · "+x.order:""}</span><b>${esc(x.title)}</b><span class="muted">${isNotes(x)?x.pageCount+" "+unitOf(x):x.questions.length+" q"}</span></div>`).join("")}</div>`);
       }catch(err){toast("Couldn't read those files: "+(err.message||err));}return;}
-    try{const text=await f.text();const b=f.name.toLowerCase().endsWith(".json")?parseJSONBank(text):parseCSVBank(text,f.name);
+    try{const b=await readTopicFile(f);
       if(!b.questions.length&&!isNotes(b))throw new Error("No questions found");
       const ex=banks.find(x=>x.id===b.id);
       if(b.sectionName)await ensureSections([b]);
@@ -991,10 +991,39 @@ async function viewBanks(v){
       if($("#cbGrp"))$("#cbGrp").addEventListener("change",()=>{$("#cbNewW").hidden=$("#cbGrp").value!=="__new";if(!$("#cbNewW").hidden)$("#cbNew").focus();});
     }catch(err){toast("Couldn't read that file: "+(err.message||err));}};
 }
+
+/* ---------- topic files: JSON, CSV, or slides from a PDF (PowerPoint → Export → PDF) ---------- */
+const PDFJS_VER="6.2.108";
+let _pdfjs=null;
+async function loadPdfJs(){if(_pdfjs)return _pdfjs;
+  for(const cdn of[`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VER}/build/`,`https://unpkg.com/pdfjs-dist@${PDFJS_VER}/build/`]){
+    try{const m=await import(cdn+"pdf.min.mjs");m.GlobalWorkerOptions.workerSrc=cdn+"pdf.worker.min.mjs";_pdfjs=m;return m;}catch(e){}}
+  throw new Error("Couldn't load the PDF reader — check your internet and try again");}
+async function readTopicFile(f){const n=f.name.toLowerCase();
+  if(n.endsWith(".pptx")||n.endsWith(".ppt")){pptHelp();throw new Error("Please save the PowerPoint as PDF first (see the help box)");}
+  if(n.endsWith(".pdf")||f.type==="application/pdf")return pdfToSlides(f);
+  const t=await f.text();return n.endsWith(".json")?parseJSONBank(t):parseCSVBank(t,f.name);}
+function pptHelp(){openDlg("Upload a PowerPoint",`<div style="line-height:1.55">Browsers can't open .pptx files safely, so upload it as a <b>PDF</b> — the slides look exactly the same and students view them slide by slide inside the app.<ol style="margin:10px 0 0 18px;padding:0"><li>Open the presentation in <b>PowerPoint</b></li><li><b>File → Export → Create PDF/XPS</b> (Mac: <b>File → Save As → PDF</b>)</li><li>Click <b>Publish</b> / <b>Save</b></li><li>Here: <b>⇪ Upload topics or slides</b> → choose that <b>PDF</b></li></ol></div>`,[["OK","pri",()=>{}]]);}
+async function pdfToSlides(f){const pdfjs=await loadPdfJs();
+  const doc=await pdfjs.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const N=doc.numPages;
+  if(!N)throw new Error("That PDF has no pages");if(N>300)throw new Error("That PDF has "+N+" pages — split it into files of up to 300");
+  const pages=[];let land=0;const cv=document.createElement("canvas"),cx=cv.getContext("2d");
+  for(let k=1;k<=N;k++){toast(`Preparing ${f.name}: slide ${k} of ${N}…`);
+    const pg=await doc.getPage(k);const v1=pg.getViewport({scale:1});if(v1.width>=v1.height)land++;
+    let W=1600,q=.82,img="";
+    for(let tries=0;tries<6;tries++){const vp=pg.getViewport({scale:W/Math.max(v1.width,v1.height)});
+      cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);cx.fillStyle="#fff";cx.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:cx,viewport:vp,canvas:cv}).promise;img=cv.toDataURL("image/jpeg",q);
+      if(img.length<900000)break;if(q>.6)q-=.1;else W=Math.round(W*.85);}
+    pages.push({img,w:cv.width,h:cv.height});pg.cleanup&&pg.cleanup();}
+  doc.destroy&&doc.destroy();
+  const title=f.name.replace(/\.pdf$/i,"").replace(/[_]+/g," ").replace(/\s+/g," ").trim()||"Slides";
+  const slides=land>=N/2;
+  return{kind:"notes",unit:slides?"slides":"pages",id:slug(title),title,subtitle:"",fleet:"",section:"",sectionName:"",sectionDesc:"",group:"",order:null,chapters:{},passMark:0,published:true,questions:[],pageCount:pages.length,pages};}
 const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"bank";
 function parseJSONBank(text){const d=JSON.parse(text);
   if(d.kind==="notes"){if(!Array.isArray(d.pages)||!d.pages.length)throw new Error("No pages found");
-    return{kind:"notes",id:d.id||slug(d.title||"notes"),title:d.title||"Study notes",subtitle:d.subtitle||"",fleet:d.fleet||"",section:d.section||"",sectionName:d.sectionName||"",sectionDesc:d.sectionDesc||"",group:d.group||"",order:d.order||null,chapters:{},passMark:0,published:d.published!==false,questions:[],pageCount:d.pages.length,pages:d.pages};}const qs=(d.questions||d).map((q,i)=>({id:q.id||`q${String(i+1).padStart(3,"0")}`,c:q.c??q.chapter??1,t:q.t||q.type||"",q:q.q||q.question,o:(q.o&&q.o.length?q.o:[q.correct,q.wrong_1,q.wrong_2,q.wrong_3].filter(Boolean)),a:q.a||q.answer||"",r:q.r||q.reference||"",e:q.e||q.explanation||""}));
+    return{kind:"notes",id:d.id||slug(d.title||"notes"),title:d.title||"Study notes",subtitle:d.subtitle||"",fleet:d.fleet||"",section:d.section||"",sectionName:d.sectionName||"",sectionDesc:d.sectionDesc||"",group:d.group||"",order:d.order||null,chapters:{},passMark:0,published:d.published!==false,questions:[],unit:d.unit||"pages",pageCount:d.pages.length,pages:d.pages};}const qs=(d.questions||d).map((q,i)=>({id:q.id||`q${String(i+1).padStart(3,"0")}`,c:q.c??q.chapter??1,t:q.t||q.type||"",q:q.q||q.question,o:(q.o&&q.o.length?q.o:[q.correct,q.wrong_1,q.wrong_2,q.wrong_3].filter(Boolean)),a:q.a||q.answer||"",r:q.r||q.reference||"",e:q.e||q.explanation||""}));
   const chapters=d.chapters||Object.fromEntries([...new Set(qs.map(q=>String(q.c)))].map(k=>[k,"Chapter "+k]));
   return{section:d.section||"",group:d.group||"",order:d.order||null,id:d.id||slug(d.title||"bank"),title:d.title||"New question bank",subtitle:d.subtitle||"",fleet:d.fleet||"",chapters,passMark:d.passMark||75,published:d.published!==false,questions:qs.filter(q=>q.q&&(q.o.length>=2||q.a))};}
 function parseCSV(text){const rows=[];let row=[],f="",q=false;for(let i=0;i<text.length;i++){const c=text[i];if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++;}else q=false;}else f+=c;continue;}if(c==='"'){q=true;continue;}if(c===","){row.push(f);f="";continue;}if(c==="\n"||c==="\r"){if(c==="\r"&&text[i+1]==="\n")i++;row.push(f);rows.push(row);row=[];f="";continue;}f+=c;}if(f||row.length){row.push(f);rows.push(row);}return rows.filter(r=>r.some(x=>x.trim()));}
@@ -1015,7 +1044,8 @@ async function saveTopic(b,old){if(!isNotes(b)){await D.saveBank(b);return;}
   for(let k=0;k<pages.length;k++){toast(`Uploading ${b.title}: page ${k+1} of ${pages.length}…`);await D.savePage(b.id,k,pages[k]);}
   if(old&&isNotes(old)&&(old.pageCount||0)>pages.length)await D.deletePages(b.id,old.pageCount,pages.length);
   await D.saveBank(meta);}
-const topicSize=b=>isNotes(b)?`${b.pageCount} pages`:`${b.questions.length} questions in ${Object.keys(b.chapters).length} chapters`;
+const unitOf=b=>(b&&b.unit)||"pages";
+const topicSize=b=>isNotes(b)?`${b.pageCount} ${unitOf(b)}`:`${b.questions.length} questions in ${Object.keys(b.chapters).length} chapters`;
 
 /* ---------- dialog helpers ---------- */
 function openDlg(title,body,buttons,wide){const d=$("#dlg");$("#dlgT").textContent=title;$("#dlgB").innerHTML=body;d.classList.toggle("wide",!!wide);
