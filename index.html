@@ -421,7 +421,8 @@ const initials = n=>String(n||"?").trim().split(/\s+/).map(w=>w[0]).join("").sli
 const fmtDate = ms=>ms?new Date(ms).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"—";
 const fmtDateTime = ms=>ms?new Date(ms).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
 const ago = ms=>{if(!ms)return "never";const m=(Date.now()-ms)/6e4;if(m<2)return "just now";if(m<60)return Math.round(m)+" min ago";if(m<1440)return Math.round(m/60)+" h ago";return Math.round(m/1440)+" d ago";};
-function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("on"),2600);}
+function dlgNote(m,bad){const d=$("#dlg");if(!d||!d.open)return;let s=$("#dlgMsg");if(!s){s=document.createElement("div");s.id="dlgMsg";s.setAttribute("role","status");$("#dlgB").appendChild(s);}s.style.cssText="margin-top:14px;padding:10px 12px;border-radius:10px;font-weight:600;font-size:14px;line-height:1.4;"+(bad?"background:#fdecea;color:#a93226;border:1px solid #f1b0a8":"background:#eaf2fb;color:#1A3A5C;border:1px solid #bcd3ec");s.textContent=m;}
+function toast(m){dlgNote(m);const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("on"),2600);}
 function heatColor(p){if(p===null)return "background:var(--line2);color:var(--muted)";if(p>=80)return "background:var(--sage);color:#fff";if(p>=65)return "background:var(--sand);color:#1F2F42";return "background:var(--red);color:#fff";}
 function seeded(str){let h=2166136261;for(const c of str){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return ()=>{h^=h<<13;h^=h>>>17;h^=h<<5;return ((h>>>0)%100000)/100000;};}
 function shuffleOpts(q,salt){const r=seeded(q.id+salt);const a=q.o.map((t,i)=>({t,ok:i===0}));for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
@@ -1041,7 +1042,9 @@ async function ensureSections(list){const secs=[...(await loadSections())];let a
 // Save any topic; study notes are stored page by page.
 async function saveTopic(b,old){if(!isNotes(b)){await D.saveBank(b);return;}
   const {pages,sectionName,sectionDesc,...meta}=b;
-  for(let k=0;k<pages.length;k++){toast(`Uploading ${b.title}: page ${k+1} of ${pages.length}…`);await D.savePage(b.id,k,pages[k]);}
+  const U=b.unit==="slides"?"slide":"page";let done=0,next=0;toast(`Uploading ${b.title}: 0 of ${pages.length} ${U}s…`);
+  let stop=false;const worker=async()=>{while(!stop&&next<pages.length){const k=next++;try{await D.savePage(b.id,k,pages[k]);}catch(e){stop=true;throw e;}if(stop)return;done++;toast(`Uploading ${b.title}: ${done} of ${pages.length} ${U}s… please keep this page open`);}};
+  await Promise.all(Array.from({length:Math.min(4,pages.length)},worker));toast(`Saving ${b.title}…`);
   if(old&&isNotes(old)&&(old.pageCount||0)>pages.length)await D.deletePages(b.id,old.pageCount,pages.length);
   await D.saveBank(meta);}
 const unitOf=b=>(b&&b.unit)||"pages";
@@ -1049,7 +1052,7 @@ const topicSize=b=>isNotes(b)?`${b.pageCount} ${unitOf(b)}`:`${b.questions.lengt
 
 /* ---------- dialog helpers ---------- */
 function openDlg(title,body,buttons,wide){const d=$("#dlg");$("#dlgT").textContent=title;$("#dlgB").innerHTML=body;d.classList.toggle("wide",!!wide);
-  $("#dlgF").innerHTML="";(buttons||[]).forEach(([lbl,cls,fn])=>{const b=document.createElement("button");b.className="btn "+(cls||"");b.textContent=lbl;b.onclick=async()=>{b.disabled=true;let r;try{r=await fn();}finally{b.disabled=false;}if(r!==false&&d.open)d.close();};$("#dlgF").appendChild(b);});
+  $("#dlgF").innerHTML="";(buttons||[]).forEach(([lbl,cls,fn])=>{const b=document.createElement("button");b.className="btn "+(cls||"");b.textContent=lbl;b.onclick=async()=>{const all=[...$("#dlgF").children,$("#dlgX")];all.forEach(x=>x.disabled=true);let r;try{r=await fn();}catch(e){console.error(e);{const m=String(e&&e.message||e);dlgNote("Not saved: "+m+(/permission/i.test(m)?" — the Firebase rules are blocking slide uploads.":/large|size|exceed/i.test(m)?" — a slide is too big.":" — check your internet and try again."),true);}r=false;}finally{all.forEach(x=>x.disabled=false);}if(r!==false&&d.open)d.close();};$("#dlgF").appendChild(b);});
   if(!d.open)d.showModal();}
 $("#dlgX").onclick=()=>$("#dlg").close();
 function confirmBox(title,text,okLbl,fn,extra,before){openDlg(title,`<div>${esc(text)}</div>${extra||""}`,[["Cancel","ghost",()=>{}],[okLbl,"pri",async()=>{if(before)before();await fn();}]]);}
