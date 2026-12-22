@@ -728,12 +728,12 @@ async function viewBank(v,id){
 
 /* ---------- study notes viewer (slides / pages) ---------- */
 async function viewNotes(v,b,prog,sc,many,gname){
-  const n=b.pageCount||0;let i=Math.min(Math.max(prog.page||0,0),Math.max(n-1,0)),seen=prog.seen||0,saveT=null,tok=0;
+  const n=b.pageCount||0;let i=Math.min(Math.max(prog.page||0,0),Math.max(n-1,0));if(n>1&&i>=n-1)i=0;const UN=b.unit==="slides"?"slide":"page";let seen=prog.seen||0,saveT=null,tok=0;
   v.innerHTML=`${navBar(`${sc?`${many?`<button id="backSec">${esc(sc.name)}</button>`:`<span>${esc(sc.name)}</span>`}<span>›</span>`:""}<span>${esc(b.title)}</span>`)}
    <div class="nv" id="nv">
     ${gname?`<div class="row" style="margin:2px 0 6px"><button class="btn sm" id="backGrp">‹ All ${esc(gname)} files</button></div>`:""}
     <div class="nvhead"><div class="nvt"><b>${esc(b.title)}</b>${b.subtitle?`<span class="muted">${esc(b.subtitle)}</span>`:""}</div>
-     <div class="row nvtools"><span class="chip" id="nvCnt"></span><button class="btn sm" id="nvGrid">▦ ${b.unit==="slides"?"Slides":"Pages"}</button><button class="btn sm" id="nvFull">⛶ Full screen</button></div></div>
+     <div class="row nvtools"><span class="chip" id="nvCnt"></span><button class="btn sm" id="nvRestart" title="Go back to the first ${b.unit==="slides"?"slide":"page"}">Reset &amp; start again</button><button class="btn sm" id="nvGrid">▦ ${b.unit==="slides"?"Slides":"Pages"}</button><button class="btn sm" id="nvFull">⛶ Full screen</button></div></div>
     <div class="nvstage" id="nvStage"><button class="nvzone l" id="nvL" aria-label="Previous page"></button><img id="nvImg" alt="" draggable="false"><div class="spin" id="nvSpin"></div><button class="nvzone r" id="nvR" aria-label="Next page"></button><button class="nvx" id="nvX" aria-label="Exit full screen">✕</button><div class="nvwm">${esc(ME.name||"")} · ${esc(ME.email||"")}</div></div>
     <div class="nvbar"><button class="btn" id="nvPrev">‹ Previous</button><div class="bar peach grow"><i id="nvProg"></i></div><button class="btn pri" id="nvNext">Next ›</button></div>
     <div class="nvgrid" id="nvGridBox" hidden>${Array.from({length:n},(_,k)=>`<button data-pg="${k}">${k+1}</button>`).join("")}</div>
@@ -750,8 +750,9 @@ async function viewNotes(v,b,prog,sc,many,gname){
     finally{if(my===tok)$("#nvSpin").hidden=true;}
     if(i+1>seen)seen=i+1;persist();if(i+1<n)D.getPage(b.id,i+1).catch(()=>{});
     if(!stage.classList.contains("full"))stage.scrollTop=0;}
-  const next=()=>{if(i<n-1)show(i+1);else{toast("End of "+b.title);}},prev=()=>{if(i>0)show(i-1);};
+  const next=()=>{if(i<n-1)show(i+1);else{toast(`Finished ✓ — back to ${UN} 1`);show(0);}},prev=()=>{if(i>0)show(i-1);};
   $("#nvNext").onclick=next;$("#nvPrev").onclick=prev;$("#nvL").onclick=prev;$("#nvR").onclick=next;
+  $("#nvRestart").onclick=()=>{seen=0;show(0);toast(`Starting again from ${UN} 1`);};
   $("#nvGrid").onclick=()=>{$("#nvGridBox").hidden=!$("#nvGridBox").hidden;};
   $$("#nvGridBox button").forEach(x=>x.onclick=()=>{show(+x.dataset.pg);$("#nvGridBox").hidden=true;window.scrollTo({top:0,behavior:"smooth"});});
   const setFull=on=>{stage.classList.toggle("full",on);document.body.classList.toggle("nvlock",on);
