@@ -129,6 +129,20 @@ h1.pg{font:800 28px/1.2 var(--f);margin:2px 0 4px}
 .banks{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
 .bank{display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:18px;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--navy-t);box-shadow:0 1px 3px var(--shadow)}
 .bank h3{margin:0;font:800 19px/1.25 var(--f)}
+#bkFind{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font:inherit;font-size:15px}
+.secsum{list-style:none;cursor:pointer}.secsum::-webkit-details-marker{display:none}#secBox[open] .secsum .bkarr{transform:rotate(180deg)}
+.bklist{display:flex;flex-direction:column;gap:18px;margin-top:6px}
+.bksh{font:800 13px/1.2 var(--f);letter-spacing:.08em;text-transform:uppercase;color:var(--navy-t);margin:0 0 6px 4px}
+.bk{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:6px;box-shadow:0 1px 2px var(--shadow)}
+.bk>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;min-height:44px}
+.bk>summary::-webkit-details-marker{display:none}
+.bkno{flex:none;width:28px;height:28px;border-radius:8px;background:var(--line);display:grid;place-items:center;font-weight:800;font-size:13px}
+.bkt{flex:1;min-width:0;font-size:15px;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
+.bkc{display:flex;gap:6px;flex:none}.bkc .chip{font-size:11.5px;padding:3px 8px}
+.bkarr{flex:none;transition:transform .15s;color:var(--muted)}.bk[open] .bkarr{transform:rotate(180deg)}
+.bk[open]>summary{border-bottom:1px solid var(--line)}
+.bkbody{display:flex;flex-direction:column;gap:10px;padding:12px}
+@media (max-width:640px){.bkc .chip.sage,.bkc .chip.red{display:none}.bkt{font-size:14px}}
 .bar{height:8px;border-radius:9px;background:var(--line2);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--sage);border-radius:9px}
 .bar.peach i{background:var(--peach)}
@@ -1012,18 +1026,31 @@ async function viewBanks(v){
     return `<option value="">— Own tile —</option>`+names.map(n=>`<option value="${esc(n)}" ${cur&&cur.toLowerCase()===n.toLowerCase()?"selected":""}>Inside “${esc(n)}”</option>`).join("")+(cur&&!has?`<option value="${esc(cur)}" selected>Inside “${esc(cur)}”</option>`:"")+`<option value="__new">+ New folder…</option>`;};
   const secOpts=cur=>(SECTIONS||secs).map(sc=>`<option value="${esc(sc.id)}" ${sc.id===cur?"selected":""}>${esc(sc.name)}</option>`).join("")+`<option value="" ${!cur||!(SECTIONS||secs).some(x=>x.id===cur)?"selected":""}>— No section —</option>`;
   v.innerHTML=`<div class="kick">Instructor</div><h1 class="pg">Topics</h1><p class="sub">Arrange the home-page sections, add topics, hide or show them, and check the questions.</p>
-   <div class="panel pad secadmin" style="margin-bottom:18px"><div class="row"><h2 style="margin:0;font:800 19px var(--f)">Home-page sections</h2><span class="grow"></span><button class="btn sm" id="secAdd">+ Add section</button><button class="btn sm pri" id="secSave">Save sections</button></div>
+   <details class="panel pad secadmin" id="secBox" style="margin-bottom:18px" ${window.__secOpen?"open":""}><summary class="secsum"><h2 style="margin:0;font:800 17px var(--f);display:inline">Home-page sections</h2> <span class="muted">· ${secs.length} · tap to edit</span><span class="bkarr" style="float:right">▾</span></summary><div class="row" style="margin-top:10px"><span class="grow"></span><button class="btn sm" id="secAdd">+ Add section</button><button class="btn sm pri" id="secSave">Save sections</button></div>
     <p class="muted" style="margin:4px 0 6px;font-size:13.5px">Students see these in this order. “Coming soon” list: one topic per line — each shows as coming soon until you upload a topic with that name.</p>
     <div id="secList">${secs.map((sc,i)=>`<div class="srow" data-i="${i}"><span class="sect" style="all:unset"><span class="chip">${i+1}</span></span>
       <div style="display:flex;flex-direction:column;gap:6px"><input type="text" class="sn" value="${esc(sc.name)}" aria-label="Section name"><input type="text" class="sd" value="${esc(sc.desc||"")}" placeholder="Short description" aria-label="Description"></div>
       <textarea class="sp" placeholder="Coming soon topics (optional)" aria-label="Coming soon topics">${esc((sc.planned||[]).join("\n"))}</textarea>
-      <div class="row" style="flex-wrap:nowrap"><button class="btn sm" data-up="${i}" ${i?"":"disabled"} aria-label="Move up">↑</button><button class="btn sm" data-dn="${i}" ${i<secs.length-1?"":"disabled"} aria-label="Move down">↓</button><button class="btn sm danger" data-rm="${i}" aria-label="Remove section">✕</button></div></div>`).join("")}</div></div>
+      <div class="row" style="flex-wrap:nowrap"><button class="btn sm" data-up="${i}" ${i?"":"disabled"} aria-label="Move up">↑</button><button class="btn sm" data-dn="${i}" ${i<secs.length-1?"":"disabled"} aria-label="Move down">↓</button><button class="btn sm danger" data-rm="${i}" aria-label="Remove section">✕</button></div></div>`).join("")}</div></details>
    <div class="row" style="margin-bottom:16px"><label class="btn pri" style="cursor:pointer">⇪ Upload topics or slides (JSON / PDF) <small style="opacity:.6">v3</small><input type="file" id="upB" accept=".json,application/json,.pdf,application/pdf,.pptx,.ppt" multiple hidden></label>${banks.some(b=>b.id===SAMPLE_BANK.id)||!SAMPLE_BANK.questions.length?"":`<button class="btn nav" id="seed">Add sample: ${esc(SAMPLE_BANK.title)}</button>`}${!D.live?'<span class="grow"></span><button class="btn sm danger" id="rdemo">Reset demo data</button>':""}</div>
-   <div class="banks">${banks.map(b=>`<div class="bank" style="border-left-color:${b.published===false?"var(--line)":"var(--sage)"}"><div class="row">${b.published===false?'<span class="chip red">Hidden</span>':'<span class="chip sage">Visible to students</span>'}<span class="chip sand">${isNotes(b)?(b.unit==="slides"?"🎞️ "+b.pageCount+" slides · presentation":"📖 "+b.pageCount+" pages · study notes"):b.questions.length+" questions"}</span></div>
-     <h3>${esc(b.title)}</h3><div class="muted" style="font-size:13.5px">${Object.entries(b.chapters||{}).map(([k,n])=>`${esc(k)}. ${esc(n)}`).join(" · ")}</div>
-     <div class="row"><label class="f" style="flex:1">Section<select data-sec="${esc(b.id)}">${secOpts(b.section)}</select></label><label class="f" style="width:90px">No.<input type="number" min="1" max="99" value="${b.order||""}" data-ord="${esc(b.id)}" placeholder="—"></label></div>
-     <div class="row"><label class="f" style="flex:1">Show as<select data-grpsel="${esc(b.id)}">${grpOpts(b.section,b.group,b.id)}</select></label></div>
-     <div class="row"><button class="btn sm" data-ren="${esc(b.id)}">✎ Rename</button>${b.group?`<button class="btn sm" data-fren="${esc(b.id)}">✎ Rename folder</button>`:""}<button class="btn sm" data-vis="${esc(b.id)}">${b.published===false?"Show to students":"Hide from students"}</button>${isNotes(b)?`<button class="btn sm" data-open="${esc(b.id)}">Open notes</button>`:`<button class="btn sm" data-prev="${esc(b.id)}">Preview questions</button><button class="btn sm" data-exp="${esc(b.id)}">Export</button>`}<button class="btn sm danger" data-del="${esc(b.id)}">Delete</button></div></div>`).join("")||'<div class="empty">No topics yet — add the sample or upload one.</div>'}</div>`;
+   <div class="row bkTools"><input type="search" id="bkFind" placeholder="Search topics…" value="${esc(window.__bkQ||"")}" style="flex:1;min-width:180px"><button class="btn sm" id="bkAllOpen">Expand all</button><button class="btn sm" id="bkAllClose">Collapse all</button></div>
+   <div class="bklist">${(()=>{const OPEN=window.__bkOpen||(window.__bkOpen=new Set());
+     const secName=id=>((secs.find(x=>x.id===id)||{}).name)||"Other topics";
+     const order=[...secs.map(x=>x.id),""];const by={};banks.forEach(b=>{const k=secs.some(x=>x.id===b.section)?b.section:"";(by[k]=by[k]||[]).push(b);});
+     const row=b=>`<details class="bk" data-bk="${esc(b.id)}" data-find="${esc((b.title+" "+(b.group||"")).toLowerCase())}" ${OPEN.has(b.id)?"open":""}><summary>
+       <span class="bkno">${b.order||"–"}</span><span class="bkt"><b>${esc(b.title)}</b>${b.group?`<span class="muted"> · in 📁 ${esc(b.group)}</span>`:""}</span>
+       <span class="bkc">${b.published===false?'<span class="chip red">Hidden</span>':'<span class="chip sage">Visible</span>'}<span class="chip sand">${isNotes(b)?(b.unit==="slides"?"🎞️ "+b.pageCount+" slides":"📖 "+b.pageCount+" pages"):b.questions.length+" q"}</span></span><span class="bkarr">▾</span></summary>
+       <div class="bkbody">${Object.keys(b.chapters||{}).length?`<div class="muted" style="font-size:13px">${Object.entries(b.chapters||{}).map(([k,n])=>`${esc(k)}. ${esc(n)}`).join(" · ")}</div>`:""}
+       <div class="row"><label class="f" style="flex:2;min-width:160px">Section<select data-sec="${esc(b.id)}">${secOpts(b.section)}</select></label><label class="f" style="width:80px">No.<input type="number" min="1" max="99" value="${b.order||""}" data-ord="${esc(b.id)}" placeholder="—"></label><label class="f" style="flex:2;min-width:160px">Show as<select data-grpsel="${esc(b.id)}">${grpOpts(b.section,b.group,b.id)}</select></label></div>
+       <div class="row"><button class="btn sm" data-ren="${esc(b.id)}">✎ Rename</button>${b.group?`<button class="btn sm" data-fren="${esc(b.id)}">✎ Rename folder</button>`:""}<button class="btn sm" data-vis="${esc(b.id)}">${b.published===false?"Show to students":"Hide from students"}</button>${isNotes(b)?`<button class="btn sm" data-open="${esc(b.id)}">Open</button>`:`<button class="btn sm" data-prev="${esc(b.id)}">Preview questions</button><button class="btn sm" data-exp="${esc(b.id)}">Export</button>`}<button class="btn sm danger" data-del="${esc(b.id)}">Delete</button></div></div></details>`;
+     const html=order.filter(k=>by[k]&&by[k].length).map(k=>`<div class="bksec" data-sec-wrap><div class="bksh">${esc(secName(k))} <span class="muted">· ${by[k].length}</span></div>${by[k].sort((a,b)=>(a.order||99)-(b.order||99)||String(a.group||a.title).localeCompare(String(b.group||b.title))||a.title.localeCompare(b.title)).map(row).join("")}</div>`).join("");
+     return html||'<div class="empty">No topics yet — add the sample or upload one.</div>';})()}</div>`;
+  $("#secBox").addEventListener("toggle",()=>{window.__secOpen=$("#secBox").open;});
+  $$("[data-ord]").forEach(x=>x.addEventListener("input",()=>{const n=x.closest(".bk")?.querySelector(".bkno");if(n)n.textContent=x.value||"–";}));
+  $$(".bk").forEach(d=>d.addEventListener("toggle",()=>{const O=window.__bkOpen;d.open?O.add(d.dataset.bk):O.delete(d.dataset.bk);}));
+  const bkFilter=()=>{const q=(window.__bkQ=$("#bkFind").value.trim().toLowerCase());$$(".bk").forEach(d=>d.hidden=!!q&&!d.dataset.find.includes(q));$$(".bksec").forEach(w=>w.hidden=![...w.querySelectorAll(".bk")].some(d=>!d.hidden));};
+  $("#bkFind").oninput=bkFilter;bkFilter();
+  $("#bkAllOpen").onclick=()=>$$(".bk:not([hidden])").forEach(d=>d.open=true);$("#bkAllClose").onclick=()=>$$(".bk").forEach(d=>d.open=false);
   const readSecs=()=>$$("#secList .srow").map((r,i)=>({id:secs[+r.dataset.i].id,name:r.querySelector(".sn").value.trim()||"Section",desc:r.querySelector(".sd").value.trim(),planned:r.querySelector(".sp").value.split("\n").map(x=>x.trim()).filter(Boolean)}));
   const saveSecs=async(list,msg)=>{await D.saveSections(list);SECTIONS=list;toast(msg||"Sections saved");viewBanks(v);};
   $("#secSave").onclick=()=>saveSecs(readSecs());
@@ -1058,7 +1085,7 @@ async function viewBanks(v){
     setTimeout(()=>{const i=$("#rnIn");if(i){i.focus();i.select();}},50);});
   $$("[data-vis]").forEach(x=>x.onclick=async()=>{const b=banks.find(y=>y.id===x.dataset.vis);b.published=b.published===false;await D.saveBank(b);toast(b.published?"Visible to students":"Hidden from students");viewBanks(v);});
   $$("[data-del]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.del);confirmBox(`Delete “${b.title}”?`,"Students' answers for it stay saved but they won't see the topic. You can upload it again later.","Delete topic",async()=>{if(isNotes(b))await D.deletePages(b.id,b.pageCount||0);await D.deleteBank(b.id);toast("Topic deleted");viewBanks(v);});});
-  $$(".banks [data-open]").forEach(x=>x.onclick=()=>go("bank",x.dataset.open));
+  $$(".bklist [data-open]").forEach(x=>x.onclick=()=>go("bank",x.dataset.open));
   $$("[data-exp]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.exp);dl(b.id+".json",new Blob([JSON.stringify(b,null,1)],{type:"application/json"}));});
   $$("[data-prev]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.prev);
     openDlg(b.title,b.questions.map((q,i)=>`<div style="border-bottom:1px solid var(--line2);padding-bottom:10px"><div class="row"><span class="chip sand">Q${i+1}</span><span class="chip">Ch ${esc(q.c)}</span><span class="chip peach">${esc(TYPES[q.t]||q.t||"")}</span></div><div style="font-weight:700;margin:6px 0">${esc(q.q)}</div>${isOpen(q)?`<div style="color:var(--sage);font-weight:700">✓ ${esc(q.a||"")}</div>`:`<div style="color:var(--sage);font-weight:700">✓ ${esc(q.o[0])}</div>${q.o.slice(1).map(o=>`<div class="muted">✗ ${esc(o)}</div>`).join("")}`}<div class="muted" style="font-size:13px;margin-top:4px">${esc(q.e)} — <i>${esc(q.r)}</i></div></div>`).join(""),[["Close","pri",()=>{}]],true);});
