@@ -468,6 +468,7 @@ function demoAPI(){
     async getUser(uid){return clone(S.users[uid])||null;},
     async ensureAdminProfile(u){return clone(S.users[u.uid]);},
     async touch(uid){if(S.users[uid]){S.users[uid].lastSeen=Date.now();save();}},
+    async setDevice(uid,f){Object.assign(S.users[uid],f);save();},
     async acceptTerms(uid,v){const p=S.users[uid].accepted;S.users[uid].accepted={v,at:Date.now(),first:p&&p.first?p.first:(p?p.at:Date.now()),n:((p&&p.n)||(p?1:0))+1};save();},
     async listUsers(){return clone(Object.values(S.users));},
     async createStudent(p){const email=p.email.trim().toLowerCase();if(Object.values(S.users).some(u=>u.email===email))throw {code:"auth/email-already-in-use"};const uid="u"+Date.now().toString(36);S.users[uid]={uid,name:p.name,email,role:"student",active:true,accessUntil:p.accessUntil||null,topics:p.topics||null,batch:p.batch||"",phone:p.phone||"",createdAt:Date.now(),lastSeen:null};save();return uid;},
@@ -508,6 +509,7 @@ async function firebaseAPI(){
     async ensureAdminProfile(u){const ref=F.doc(db,"users",u.uid);const s=await F.getDoc(ref);
       if(!s.exists()){await F.setDoc(ref,{name:"Instructor",email:u.email,role:"admin",active:true,accessUntil:null,createdAt:F.serverTimestamp(),lastSeen:F.serverTimestamp()});return {uid:u.uid,name:"Instructor",email:u.email,role:"admin",active:true};}
       return userIn({uid:u.uid,...s.data()});},
+    async setDevice(uid,f){const o={};for(const k in f)o[k]=f[k]===null?F.deleteField():f[k];await F.updateDoc(F.doc(db,"users",uid),o);},
     async touch(uid){try{await F.updateDoc(F.doc(db,"users",uid),{lastSeen:F.serverTimestamp()});}catch(e){}},
     async acceptTerms(uid,v,prev){await F.updateDoc(F.doc(db,"users",uid),{accepted:{v,at:F.serverTimestamp(),first:prev&&prev.first?F.Timestamp.fromMillis(prev.first):F.serverTimestamp(),n:((prev&&prev.n)||0)+1}});},
     async listUsers(){const q=await F.getDocs(F.collection(db,"users"));return q.docs.map(d=>userIn({uid:d.id,...d.data()}));},
@@ -574,6 +576,17 @@ $("#lgForgot").onclick=async()=>{const em=$("#lgEmail").value.trim();if(!em){lgE
   try{await D.resetPassword(em);lgErr("");$("#lgOk").textContent=D.live?"If that email has an account, a reset link is on its way. Check your inbox (and spam).":"Demo mode: no email is sent.";$("#lgOk").hidden=false;}catch(err){lgErr(errMsg(err));}};
 $("#signOut").onclick=async()=>{try{sessionStorage.removeItem("fdh-qb-terms");}catch(e){}await D.signOut();};
 
+/* ---------- one login = one device ---------- */
+function deviceId(){const K="fdh-qb-device";try{let d=localStorage.getItem(K);if(!d){d=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));localStorage.setItem(K,d);}return d;}catch(e){return "nostore";}}
+function deviceName(){const u=navigator.userAgent||"";const mob=/Mobi|Android|iPhone|iPad/.test(u);
+  const os=/iPad|Macintosh.*Mobile|Macintosh(?=.*Safari)(?=.*Version).*Mobile/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)?"iPad":/iPhone/.test(u)?"iPhone":/Android/.test(u)?(mob&&/Mobile/.test(u)?"Android phone":"Android tablet"):/Windows/.test(u)?"Windows laptop/PC":/Macintosh|Mac OS/.test(u)?"Mac":/CrOS/.test(u)?"Chromebook":/Linux/.test(u)?"Linux computer":"Device";
+  const br=/Edg\//.test(u)?"Edge":/OPR\//.test(u)?"Opera":/SamsungBrowser/.test(u)?"Samsung Internet":/CriOS|Chrome\//.test(u)?"Chrome":/FxiOS|Firefox\//.test(u)?"Firefox":/Safari\//.test(u)?"Safari":"browser";return os+" · "+br;}
+const devLocked=u=>u&&u.role!=="admin"&&u.deviceLock!==false;
+let __devT=null;
+function watchDevice(){clearInterval(__devT);if(!devLocked(ME))return;const me=ME.uid,did=deviceId();
+  const chk=async()=>{if(!ME||ME.uid!==me)return clearInterval(__devT);try{const p=await D.getUser(me);if(!p)return;if(devLocked(p)&&p.device&&p.device.id!==did){clearInterval(__devT);await D.signOut();lgErr("This login has been moved to another device by your instructor. Contact your instructor if you need it on this device again.");}}catch(e){}};
+  __devT=setInterval(chk,120000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")chk();});}
+
 async function onAuth(u){
   if(!u){ME=null;showScreen("login");$("#demoBox").hidden=D.live;return;}
   showScreen("boot");
@@ -584,7 +597,11 @@ async function onAuth(u){
   }catch(e){console.error(e);}
   if(!prof){await D.signOut();lgErr("This login has no access to the question bank. Ask your instructor.");return;}
   if(prof.role!=="admin"&&!accessOK(prof)){await D.signOut();lgErr(prof.active===false?"Your access is paused. Please contact your instructor.":"Your access ended on "+fmtDate(prof.accessUntil)+". Please contact your instructor.");return;}
-  ME=prof;D.touch(ME.uid);
+  if(devLocked(prof)){const did=deviceId(),here={id:did,name:deviceName(),at:Date.now()};
+    if(!prof.device){try{await D.setDevice(prof.uid,{device:here,deviceReq:null});prof.device=here;}catch(e){console.error(e);await D.signOut();lgErr("Couldn't register this device ("+(e.code||e.message||e)+"). Please contact your instructor.");return;}}
+    else if(prof.device.id!==did){try{await D.setDevice(prof.uid,{deviceReq:here});}catch(e){console.warn(e);}
+      await D.signOut();lgErr(`This login is already being used on another device (${prof.device.name||"another device"}). One login works on one device only. A request for this device (${here.name}) has been sent — please contact your instructor to get access here.`);return;}}
+  ME=prof;D.touch(ME.uid);watchDevice();
   $("#meName").textContent=ME.name||ME.email;$("#meAv").textContent=initials(ME.name||ME.email);$("#demoFlag").hidden=D.live;
   showScreen("app");
   let okThisSession=false;try{okThisSession=sessionStorage.getItem("fdh-qb-terms")===ME.uid+"|"+TERMS_VERSION;}catch(e){}
@@ -852,7 +869,7 @@ function dl(name,blob){const a=document.createElement("a");a.href=URL.createObje
 async function loadAll(){const [users,banks,progress]=await Promise.all([D.listUsers(),D.listBanks(),D.listAllProgress()]);BANKS=banks.sort((a,b)=>a.title.localeCompare(b.title));return{users,banks:BANKS,progress};}
 function studentSummary(u,all){const ps=all.progress.filter(p=>p.uid===u.uid);let done=0,first=0,total=0;all.banks.forEach(b=>{const p=ps.find(x=>x.bankId===b.id);const s=statsFor(b,p);done+=s.done;first+=s.first;total+=s.total;});
   return{done,first,total,firstPct:done?pct(first,done):null};}
-function statusChip(u){if(u.role==="admin")return '<span class="chip">Instructor</span>';if(u.active===false)return '<span class="chip red">Paused</span>';if(u.accessUntil&&Date.now()>=u.accessUntil)return '<span class="chip red">Expired</span>';if(u.accessUntil&&u.accessUntil-Date.now()<7*864e5)return `<span class="chip sand">Ends ${fmtDate(u.accessUntil)}</span>`;return '<span class="chip sage">Active</span>';}
+function statusChip(u){if(u.role==="admin")return '<span class="chip">Instructor</span>';if(devLocked(u)&&u.deviceReq&&(!u.device||u.deviceReq.id!==u.device.id))return '<span class="chip red" title="Wants to use another device">📱 New device request</span>';if(u.active===false)return '<span class="chip red">Paused</span>';if(u.accessUntil&&Date.now()>=u.accessUntil)return '<span class="chip red">Expired</span>';if(u.accessUntil&&u.accessUntil-Date.now()<7*864e5)return `<span class="chip sand">Ends ${fmtDate(u.accessUntil)}</span>`;return '<span class="chip sage">Active</span>';}
 
 async function viewDash(v){
   v.innerHTML=`<div class="spin" style="margin:80px auto"></div>`;const all=await loadAll();
@@ -951,13 +968,22 @@ async function studentDlg(u,all){
    ${topicPickerHTML(groups,Array.isArray(u.topics)?u.topics:null)}<div id="sdErr" class="chip red" hidden style="padding:8px 12px;white-space:normal"></div>
    ${all.banks.map(b=>{const s=statsFor(b,ps.find(p=>p.bankId===b.id));if(s.notes)return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.unit==="slides"?"🎞️":"📖"} viewed ${s.seen}/${s.pages} ${s.unit||"pages"}</div>`;return `<div class="kick" style="margin-top:6px">${esc(b.title)} · ${s.done}/${s.total} answered · first try ${s.done?s.firstPct+"%":"—"}</div>
      ${Object.entries(b.chapters||{}).map(([k,n])=>{const c=s.ch[k];const p=c&&c.done?pct(c.first,c.done):null;return `<div class="row" style="gap:8px"><span style="width:52%;font-size:13.5px">${esc(k)} · ${esc(n)}</span><div class="bar grow"><i style="width:${c?pct(c.done,c.n):0}%;background:var(--navy-t)"></i></div><span class="heat" style="${heatColor(p)}">${p===null?"—":p+"%"}</span></div>`;}).join("")}`;}).join("")}
+   <div class="kick" style="margin-top:6px">Device</div>
+   <label class="chk"><input type="checkbox" id="sdLock" ${u.deviceLock!==false?"checked":""}> One device only (recommended)</label>
+   <div class="muted" style="font-size:13.5px;margin:2px 0 6px">${u.device?`Using: <b>${esc(u.device.name||"a device")}</b> · since ${fmtDateTime(u.device.at)}`:"Not signed in on any device yet — the first device they use will be registered."}</div>
+   ${u.deviceReq&&(!u.device||u.deviceReq.id!==u.device.id)?`<div class="devreq" style="background:#fdecea;border:1px solid #f1b0a8;border-radius:12px;padding:10px 12px;margin:4px 0 8px"><b>📱 Asking for access on a new device</b><div class="muted" style="font-size:13.5px">${esc(u.deviceReq.name||"Device")} · ${fmtDateTime(u.deviceReq.at)}</div><div class="row" style="margin-top:8px"><button class="btn sm pri" id="devOk">✓ Give access on this device</button><button class="btn sm" id="devNo">✕ Decline</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Giving access moves the login to the new device — the old one stops working.</div></div>`:""}
+   ${u.device?`<div class="row" style="align-items:center;gap:10px;flex-wrap:wrap"><button class="btn sm" id="devReset" style="flex:none">↺ Reset device</button><span class="muted" style="font-size:12.5px">Use if they changed phone — the next device they sign in on is registered.</span></div>`:""}
    <div class="kick" style="margin-top:6px">Terms of use &amp; privacy</div><div>${u.accepted?`<span class="chip sage">✓ Accepted version ${esc(u.accepted.v)}</span> <span class="muted">last on ${fmtDateTime(u.accepted.at)} · first on ${fmtDateTime(u.accepted.first||u.accepted.at)} · ${u.accepted.n||1} time${(u.accepted.n||1)>1?"s":""}</span>`:'<span class="chip sand">Not accepted yet</span> <span class="muted">— asked every time they sign in</span>'}</div>`,
    [["🗑 Delete student","danger",async()=>{confirmBox(`Delete ${u.name}?`,`${u.name} (${u.email}) will be removed from your list and can no longer sign in. Their answers and progress are deleted too. This cannot be undone.`,"Delete student",async()=>{try{await D.deleteUser(u.uid);}catch(e){throw new Error(errMsg(e));}toast(u.name+" deleted");go(ROUTE);});return false;}],
     ["Send password reset","",async()=>{try{await D.resetPassword(u.email);toast(D.live?"Reset email sent to "+u.email:"Demo: no email sent");}catch(e){toast(errMsg(e));}return false;}],
     ["Save","pri",async()=>{const until=$("#sdUntil").value;const topics=readTopicPicker();if(topics&&!topics.length){$("#sdErr").textContent="Tick at least one topic, or choose “All topics”.";$("#sdErr").hidden=false;return false;}
-      const patch={batch:$("#sdBatch").value.trim(),active:$("#sdActive").checked,canDownload:$("#sdDl").checked,accessUntil:until?new Date(until+"T23:59:59").getTime():null,topics};
+      const patch={batch:$("#sdBatch").value.trim(),active:$("#sdActive").checked,canDownload:$("#sdDl").checked,deviceLock:$("#sdLock").checked,accessUntil:until?new Date(until+"T23:59:59").getTime():null,topics};
       try{await D.updateUser(u.uid,patch);toast("Saved");go(ROUTE);}catch(e){toast("Couldn't save — "+errMsg(e));return false;}}]],true);
   wireTopicPicker();
+  const devAct=async(f,msg)=>{try{await D.setDevice(u.uid,f);$("#dlg").close();toast(msg);go(ROUTE);}catch(e){dlgNote("Couldn't save — "+errMsg(e),true);}};
+  if($("#devOk"))$("#devOk").onclick=()=>devAct({device:{...u.deviceReq,at:Date.now()},deviceReq:null},`${u.name} can now use ${u.deviceReq.name} — the old device is signed out`);
+  if($("#devNo"))$("#devNo").onclick=()=>devAct({deviceReq:null},"Request declined");
+  if($("#devReset"))$("#devReset").onclick=()=>devAct({device:null,deviceReq:null},"Device reset — the next device they sign in on will be registered");
 }
 
 /* ---------- question banks (admin) ---------- */
