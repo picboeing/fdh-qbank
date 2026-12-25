@@ -759,7 +759,7 @@ async function viewGroup(v,a){
   const [banks,secs]=await Promise.all([loadBanks(),SECTIONS?Promise.resolve(SECTIONS):loadSections()]);
   const g=groupBanks(banks,secs).find(x=>x.sc.id===a.sec);const list=g?g.banks.filter(b=>grpKey(b)===a.name.trim().toLowerCase()):[];
   if(!list.length){go(g?"section":"home",g?a.sec:undefined);return;}if(list.length===1){go("bank",list[0].id);return;}
-  list.sort((x,y)=>(x.group?1:0)-(y.group?1:0)||(x.order||999)-(y.order||999)||x.title.localeCompare(y.title));
+  list.sort((x,y)=>(x.order||999)-(y.order||999)||(x.group?1:0)-(y.group?1:0)||x.title.localeCompare(y.title));
   const progs=await Promise.all(list.map(b=>D.getProgress(ME.uid,b.id)));
   v.innerHTML=`${navBar(`<button id="backSec">${esc(g.sc.name)}</button><span>›</span><span>${esc(a.name)}</span>`)}
    <h1 class="pg">${esc(a.name)}</h1><p class="sub">${list.length} files — choose one to open.</p>
@@ -1070,12 +1070,12 @@ async function viewBanks(v){
   const sz=b=>isNotes(b)?`${b.pageCount} ${b.unit==="slides"?"slides":"pages"}`:`${b.questions.length} questions`;
   const kind=b=>isNotes(b)?(b.unit==="slides"?["🎞️","#fbe9dd"]:["📖","#efe6d6"]):["📝","#e3efe7"];
   const refresh=async msg=>{await syncFolders();if(msg)toast(msg);viewBanks(v);};
-  const moveBank=async(b,sec,folder)=>{b.section=sec===OTHER?"":sec;b.group=folder&&b.title.toLowerCase()!==folder.toLowerCase()?folder:"";
+  const moveBank=async(b,sec,folder)=>{b.section=sec===OTHER?"":sec;b.group=folder||"";
     if(b.group){const lead=banks.find(y=>y.id!==b.id&&secOf(y)===sec&&fkey(y)===b.group.toLowerCase()&&y.order);if(lead&&!b.order)b.order=lead.order;}await D.saveBank(b);};
   function fxItems(){const [sec,fold]=FX.path;
     if(!sec)return [...secList.map(x=>x.id),OTHER].filter(id=>id!==OTHER||inSec(OTHER).length).map(id=>({t:"sec",id,name:secName(id),sub:`${inSec(id).length} topics`}));
     const fm=folderMap(sec);
-    if(fold){const f=fm.get(fold.toLowerCase());return f?f.banks.slice().sort((a,b)=>(!!a.group-!!b.group)||a.title.localeCompare(b.title)).map(b=>({t:"file",b})):[];}
+    if(fold){const f=fm.get(fold.toLowerCase());return f?f.banks.slice().sort((a,b)=>(a.order||999)-(b.order||999)||(!!a.group-!!b.group)||a.title.localeCompare(b.title)).map(b=>({t:"file",b})):[];}
     const inF=new Set([...fm.values()].flatMap(f=>f.banks.map(b=>b.id)));
     return [...[...fm.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(f=>({t:"fold",name:f.name,f,sub:f.empty?"empty — paste files here":`${f.banks.length} items`})),
       ...inSec(sec).filter(b=>!inF.has(b.id)).sort((a,b)=>(a.order||99)-(b.order||99)||a.title.localeCompare(b.title)).map(b=>({t:"file",b}))];}
@@ -1085,9 +1085,9 @@ async function viewBanks(v){
     const crumb=[`<a data-go="0">All topics</a>`,sec&&(fold?`<a data-go="1">${esc(secName(sec))}</a>`:`<b>${esc(secName(sec))}</b>`),fold&&`<b>📁 ${esc(fold)}</b>`].filter(Boolean).join(" › ");
     P.innerHTML=`<div class="fxbar">${sec?'<button class="btn sm" id="fxUp">‹ Back</button>':""}<div class="crumb">${sec?crumb:"<b>All topics</b>"}</div>${sec&&!fold?'<button class="btn sm" id="fxNew">＋ New folder</button>':""}${sec?`<button class="btn sm" id="fxSel">${FX.sel?"Done":"Select"}</button>`:""}<button class="btn sm" id="fxClose">✕ Close</button></div>
      <div>${items.map((it,i)=>{const k=keyOf(it),ic=it.t==="file"?kind(it.b):it.t==="fold"?["📁","#e8eef6"]:["🗂️","#e8eef6"];
-       const nm=it.t==="file"?it.b.title:it.name,sub=it.t==="file"?`${sz(it.b)} · ${it.b.published===false?"Hidden":"Visible"}${it.b.group&&it.b.title.toLowerCase()===fold?.toLowerCase()?"":""}`:it.sub;
+       const nm=it.t==="file"?it.b.title:it.name,sub=it.t==="file"?`${it.b.order?"No. "+it.b.order+" · ":""}${sz(it.b)} · ${it.b.published===false?"Hidden":"Visible"}${it.b.group&&it.b.title.toLowerCase()===fold?.toLowerCase()?"":""}`:it.sub;
        return `<div class="fxit">${FX.sel&&it.t!=="sec"?`<input type="checkbox" class="fxchk" data-pk="${i}" ${FX.picked.includes(k)?"checked":""} aria-label="Select ${esc(nm)}">`:""}<div class="fxic" style="background:${ic[1]}">${ic[0]}</div><div class="fxnm ${cutKeys.has(k)?"cut":""}" data-op="${i}" role="button" tabindex="0">${esc(nm)}<small>${esc(sub)}${cutKeys.has(k)?" · cut":""}</small></div>${FX.sel?"":`<button class="btn sm" data-mn="${i}" aria-label="More">⋯</button>`}</div>
-       ${FX.menu===k&&!FX.sel?`<div class="fxmenu">${it.t==="file"?`<button class="btn sm" data-ac="open" data-i="${i}">↗ Open</button>`:""}<button class="btn sm" data-ac="ren" data-i="${i}">✎ Rename</button>${it.t!=="sec"?`<button class="btn sm" data-ac="cut" data-i="${i}">✂ Cut</button>`:""}${it.t==="file"?`<button class="btn sm" data-ac="vis" data-i="${i}">👁 ${it.b.published===false?"Show to students":"Hide from students"}</button>`:""}${it.t!=="sec"?`<button class="btn sm danger" data-ac="del" data-i="${i}">🗑 Delete</button>`:""}</div>`:""}`;}).join("")||'<div class="muted" style="padding:14px 6px">Empty</div>'}</div>
+       ${FX.menu===k&&!FX.sel?`<div class="fxmenu">${it.t==="file"?`<button class="btn sm" data-ac="open" data-i="${i}">↗ Open</button>`:""}<button class="btn sm" data-ac="ren" data-i="${i}">✎ Rename</button>${it.t==="file"?`<button class="btn sm" data-ac="num" data-i="${i}"># Number</button>`:""}${it.t!=="sec"?`<button class="btn sm" data-ac="cut" data-i="${i}">✂ Cut</button>`:""}${it.t==="file"?`<button class="btn sm" data-ac="vis" data-i="${i}">👁 ${it.b.published===false?"Show to students":"Hide from students"}</button>`:""}${it.t!=="sec"?`<button class="btn sm danger" data-ac="del" data-i="${i}">🗑 Delete</button>`:""}</div>`:""}`;}).join("")||'<div class="muted" style="padding:14px 6px">Empty</div>'}</div>
      ${FX.sel?`<div class="fxfoot"><span>${FX.picked.length} selected</span><span class="grow"></span><button class="btn sm" id="fxCutM">✂ Cut</button><button class="btn sm danger" id="fxDelM">🗑 Delete</button></div>`:""}
      ${FX.clip?`<div class="fxfoot">✂ ${FX.clip.keys.length} item${FX.clip.keys.length>1?"s":""} cut: <b style="color:var(--ink)">${esc(FX.clip.label)}</b><span class="grow"></span>${sec?'<button class="btn sm pri" id="fxPaste">📋 Paste here</button>':'<span>open a section or folder to paste</span>'}<button class="btn sm" id="fxCancel">Cancel</button></div>`:""}`;
     const at=i=>items[+i];
@@ -1111,16 +1111,17 @@ async function viewBanks(v){
   const bksOfKey=k=>{if(k.startsWith("b:"))return banks.filter(b=>b.id===k.slice(2));const[sec,name]=k.slice(2).split("|");const f=folderMap(sec).get((name||"").toLowerCase());return f?f.banks:[];};
   function fxAct(a,it){const [sec,fold]=FX.path;
     if(a==="open")return go("bank",it.b.id);
+    if(a==="num"){openDlg(`Number for “${it.b.title}”`,`<label class="f">Position (1 = first)<input type="number" id="numIn" min="1" max="99" value="${it.b.order||""}"></label><div class="muted" style="font-size:13px">Students see files in this order, inside the folder and on the section page.</div>`,[["Cancel","ghost",()=>{}],["Save","pri",async()=>{it.b.order=+$("#numIn").value||null;await D.saveBank(it.b);FX.menu=null;setTimeout(()=>refresh("Number saved"),0);}]]);return;}
     if(a==="vis"){it.b.published=it.b.published===false;return D.saveBank(it.b).then(()=>refresh(it.b.published?"Visible to students":"Hidden from students"));}
     if(a==="cut"){FX.clip={keys:[keyOf(it)],label:it.t==="file"?it.b.title:"📁 "+it.name};FX.menu=null;toast("Cut — open a section or folder and tap Paste here");return fxDraw();}
     if(a==="ren"){
       if(it.t==="sec")return askName(`Rename section “${it.name}”`,"New section name",it.name,async nm=>{const l=secList.map(x=>({...x}));const s2=l.find(x=>x.id===it.id);if(!s2)return;s2.name=nm;await D.saveSections(l);SECTIONS=l;toast("Section renamed");setTimeout(()=>viewBanks(v),0);});
       if(it.t==="fold")return askName(`Rename folder “${it.name}”`,"New folder name",it.name,async nm=>{const old=it.name.toLowerCase();
         if(it.f.empty){FX.empty[sec]=(FX.empty[sec]||[]).map(n=>n.toLowerCase()===old?nm:n);return setTimeout(fxDraw,0);}
-        for(const b of it.f.banks){if(b.group)b.group=nm;else b.title=nm;await D.saveBank(b);}setTimeout(()=>refresh("Folder renamed"),0);});
-      return askName(`Rename “${it.b.title}”`,"New name",it.b.title,async nm=>{const old=it.b.title.toLowerCase(),kids=banks.filter(y=>y.id!==it.b.id&&secOf(y)===secOf(it.b)&&(y.group||"").toLowerCase()===old&&!it.b.group);
-        it.b.title=nm;if(it.b.group&&it.b.group.toLowerCase()===nm.toLowerCase())it.b.group="";await D.saveBank(it.b);for(const y of kids){y.group=nm;await D.saveBank(y);}
-        if(fold&&!it.b.group&&fold.toLowerCase()===old)FX.path=[sec,nm];setTimeout(()=>refresh("Renamed"),0);});}
+        for(const b of it.f.banks){b.group=nm;await D.saveBank(b);}setTimeout(()=>refresh("Folder renamed — file names unchanged"),0);});
+      return askName(`Rename “${it.b.title}”`,"New name",it.b.title,async nm=>{const old=it.b.title,kids=banks.filter(y=>y.id!==it.b.id&&secOf(y)===secOf(it.b)&&(y.group||"").toLowerCase()===old.toLowerCase());
+        if(!it.b.group&&kids.length)it.b.group=old;   // it was the folder's name-giver: the folder keeps its name
+        it.b.title=nm;await D.saveBank(it.b);setTimeout(()=>refresh("Renamed"),0);});}
     if(a==="del"){
       if(it.t==="file")return confirmBox(`Delete “${it.b.title}”?`,"Students' answers for it stay saved but they won't see the topic. You can upload it again later.","Delete topic",async()=>{if(isNotes(it.b))await D.deletePages(it.b.id,it.b.pageCount||0);await D.deleteBank(it.b.id);FX.menu=null;await refresh("Topic deleted");});
       if(it.f.empty){FX.empty[sec]=(FX.empty[sec]||[]).filter(n=>n!==it.name);return fxDraw();}
@@ -1163,16 +1164,16 @@ async function viewBanks(v){
   const sameSecGroup=(b,name)=>banks.filter(y=>y.section===b.section&&(y.group||"").toLowerCase()===String(name).toLowerCase());
   $$("[data-ren]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.ren);const old=b.title;
     askName(`Rename “${old}”`,"New name",old,async nm=>{
-      const kids=sameSecGroup(b,old).filter(y=>y.id!==b.id);   // files inside a folder named after this topic follow it
-      b.title=nm;if(b.group&&b.group.toLowerCase()===nm.toLowerCase())b.group="";await D.saveBank(b);
-      for(const y of kids){y.group=nm;await D.saveBank(y);}
+      const kids=sameSecGroup(b,old).filter(y=>y.id!==b.id);
+      if(!b.group&&kids.length)b.group=old;   // it named the folder: the folder keeps its name
+      b.title=nm;await D.saveBank(b);
       toast("Renamed to “"+nm+"”");setTimeout(()=>viewBanks(v),0);});
     setTimeout(()=>{const i=$("#rnIn");if(i){i.focus();i.select();}},50);});
   $$("[data-fren]").forEach(x=>x.onclick=()=>{const b=banks.find(y=>y.id===x.dataset.fren);const old=b.group;
     askName(`Rename folder “${old}”`,"New folder name",old,async nm=>{
       const kids=sameSecGroup(b,old);const lead=banks.find(y=>y.section===b.section&&!y.group&&y.title.toLowerCase()===old.toLowerCase());
       for(const y of kids){y.group=nm;await D.saveBank(y);}
-      if(lead){lead.title=nm;await D.saveBank(lead);}
+      if(lead){lead.group=nm;await D.saveBank(lead);}
       toast("Folder renamed to “"+nm+"”");setTimeout(()=>viewBanks(v),0);});
     setTimeout(()=>{const i=$("#rnIn");if(i){i.focus();i.select();}},50);});
   $$("[data-vis]").forEach(x=>x.onclick=async()=>{const b=banks.find(y=>y.id===x.dataset.vis);b.published=b.published===false;await D.saveBank(b);toast(b.published?"Visible to students":"Hidden from students");viewBanks(v);});
