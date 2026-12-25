@@ -107,7 +107,7 @@ nav.tabs button[aria-current=page]{background:rgba(255,255,255,.16);color:#fff;b
 .top .out{border:1px solid rgba(255,255,255,.25);background:none;color:#fff;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;white-space:nowrap}
 @media (max-width:1440px){.top .ttl span{display:none}}
 @media (max-width:1400px){.top .ttl{display:none}}
-@media (max-width:1200px){.who span{display:none}}
+@media (max-width:1200px){.top .who #meName{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 nav.tabs:empty{display:none}
 .demo-flag{background:var(--sand);color:#1F2F42;font:800 11px var(--f);letter-spacing:.12em;border-radius:999px;padding:3px 9px}
 main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
@@ -334,7 +334,10 @@ footer.ft{text-align:center;color:var(--muted);font-size:12.5px;padding:10px 0 3
   .top{flex-wrap:wrap;gap:10px;padding:10px 14px}
   .top .ttl{display:none}
   nav.tabs{order:3;width:100%;margin:0}
-  .who{display:none}
+  .top .who{font-size:13px;gap:6px}
+  .top .who .av{width:28px;height:28px;font-size:11px}
+  .top .who #meName{max-width:110px}
+  .top .me{flex-wrap:wrap;gap:8px}
   .top img{height:30px}
   .pnav .muted{display:none}
   .theme button span{display:none}
